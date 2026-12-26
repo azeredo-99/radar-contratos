@@ -51,6 +51,7 @@ public sealed class IngestionRunner(
 
     private readonly RunLog runLog = new(dataSource);
     private readonly ContractLoader loader = new(dataSource);
+    private readonly EntityBuilder entities = new(dataSource);
 
     public async Task<RunSummary> RunAsync(IngestionRequest request, CancellationToken cancellationToken)
     {
@@ -97,10 +98,16 @@ public sealed class IngestionRunner(
                 outcomes.Add(await LoadYearAsync(runId, file, localPath, cancellationToken));
             }
 
-            var status = outcomes.All(o => o.Status != "failed") ? "succeeded"
+            string? error = null;
+            if (outcomes.Any(o => o.Status == "loaded"))
+            {
+                error = await RebuildEntitiesAsync(runId, cancellationToken);
+            }
+
+            var status = error is null && outcomes.All(o => o.Status != "failed") ? "succeeded"
                 : outcomes.Any(o => o.Status == "loaded") ? "partial"
                 : "failed";
-            await runLog.FinishAsync(runId, status, null);
+            await runLog.FinishAsync(runId, status, error);
             return new RunSummary(runId, status, outcomes);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -113,6 +120,26 @@ public sealed class IngestionRunner(
             logger.LogError(exception, "Run {RunId} failed", runId);
             await runLog.FinishAsync(runId, "failed", exception.Message);
             return new RunSummary(runId, "failed", outcomes);
+        }
+    }
+
+    private async Task<string?> RebuildEntitiesAsync(long runId, CancellationToken cancellationToken)
+    {
+        var clock = Stopwatch.StartNew();
+        try
+        {
+            var result = await entities.RebuildAsync(cancellationToken);
+            await runLog.RecordEntitiesAsync(runId, clock.Elapsed);
+            logger.LogInformation(
+                "Rebuilt entities in {Seconds:F1} s: {Entities} entities ({New} new), {Names} spellings, {Linked} parties linked",
+                clock.Elapsed.TotalSeconds, result.Entities, result.NewEntities, result.Names, result.LinkedParties);
+            return null;
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            // The contracts are loaded; the entities keep their previous state until the next run.
+            logger.LogError(exception, "Rebuilding entities failed");
+            return $"entities: {exception.Message}";
         }
     }
 

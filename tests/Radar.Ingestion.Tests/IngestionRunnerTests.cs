@@ -47,6 +47,8 @@ public sealed class IngestionRunnerTests(PostgresFixture postgres) : IAsyncLifet
         Assert.Equal("succeeded", summary.Status);
         Assert.Equal([2025, 2026], summary.Years.Select(y => y.Year));
         Assert.Equal("succeeded", await Scalar<string>($"SELECT status FROM ingestion_runs WHERE id = {summary.RunId}"));
+        Assert.True(await Scalar<bool>($"SELECT entities_duration_ms IS NOT NULL FROM ingestion_runs WHERE id = {summary.RunId}"));
+        Assert.Equal(2, await Scalar<long>("SELECT count(*) FROM entities")); // the authority and the company
         Assert.Equal("2025:1,2026:2", await Scalar<string>("SELECT string_agg(year || ':' || contract_count, ',' ORDER BY year) FROM source_files"));
         Assert.Equal("2025:loaded:1,2026:loaded:2", await Scalar<string>(
             $"SELECT string_agg(year || ':' || status || ':' || inserted, ',' ORDER BY year) FROM ingestion_run_files WHERE run_id = {summary.RunId}"));
@@ -62,6 +64,7 @@ public sealed class IngestionRunnerTests(PostgresFixture postgres) : IAsyncLifet
         var forced = await Run(true, file);
 
         Assert.Equal("skipped", Assert.Single(second.Years).Status);
+        Assert.True(await Scalar<bool>($"SELECT entities_duration_ms IS NULL FROM ingestion_runs WHERE id = {second.RunId}"));
         var reloaded = Assert.Single(forced.Years);
         Assert.Equal(("loaded", 1), (reloaded.Status, reloaded.Result!.Unchanged));
     }

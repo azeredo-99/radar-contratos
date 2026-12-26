@@ -26,6 +26,14 @@ public sealed class RunLog(NpgsqlDataSource dataSource)
         await command.ExecuteNonQueryAsync(CancellationToken.None);
     }
 
+    public async Task RecordEntitiesAsync(long runId, TimeSpan duration)
+    {
+        await using var command = dataSource.CreateCommand("UPDATE ingestion_runs SET entities_duration_ms = @ms WHERE id = @id");
+        command.Parameters.AddWithValue("id", runId);
+        command.Parameters.AddWithValue("ms", (long)duration.TotalMilliseconds);
+        await command.ExecuteNonQueryAsync(CancellationToken.None);
+    }
+
     public async Task<IReadOnlyDictionary<int, string>> LoadedChecksumsAsync(CancellationToken cancellationToken)
     {
         var checksums = new Dictionary<int, string>();

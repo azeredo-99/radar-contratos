@@ -8,9 +8,10 @@ using Radar.Worker;
 // Usage:
 //   Radar.Worker                       run the weekly schedule
 //   Radar.Worker migrate               apply database migrations and exit
+//   Radar.Worker entities              rebuild entities from the loaded contracts and exit
 //   Radar.Worker ingest [--year 2026]... [--force] [--file contratos2026.zip]...
 //                                      run once and exit (exit code 1 if any year failed)
-var command = args is ["migrate" or "ingest", ..] ? args[0] : null;
+var command = args is ["migrate" or "ingest" or "entities", ..] ? args[0] : null;
 
 // Command options are read below, so they are not passed on as configuration.
 var builder = Host.CreateApplicationBuilder(command is null ? args : []);
@@ -44,6 +45,11 @@ await host.Services.GetRequiredService<SchemaMigrator>().MigrateAsync(cancel.Tok
 switch (command)
 {
     case "migrate":
+        return 0;
+    case "entities":
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var built = await new EntityBuilder(host.Services.GetRequiredService<NpgsqlDataSource>()).RebuildAsync(cancel.Token);
+        Console.WriteLine($"{built.Entities} entities ({built.NewEntities} new, {built.RemovedEntities} removed), {built.Names} spellings, {built.LinkedParties} parties linked, in {clock.Elapsed.TotalSeconds:F1} s");
         return 0;
     case "ingest":
         var request = new IngestionRequest

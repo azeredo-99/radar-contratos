@@ -13,6 +13,12 @@ Names do not identify entities: in 2012, 1,369 NIFs appear with six or more spel
 - The display name is the spelling used most often in the last two years. Ties go to the most recent one.
 - Names are never used to merge entities automatically.
 
+## Measured
+
+On the full data set (26 December 2026): 104,185 entities with 381,623 spellings. MEO has 745 spellings and Petrogal 419. Ids stay the same across rebuilds, because an entity is keyed by country and identifier.
+
+Totals add the full price of a contract to each of its awardees, because the files do not say how a price is split. Contracts with more than one awardee are under 1% of the total.
+
 ## Consequences
 
 - Two NIFs of the same group of companies stay separate. That is correct: they are separate legal entities.
