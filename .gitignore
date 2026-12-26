@@ -1,0 +1,18 @@
+# data downloads and profiling output
+data/
+*.zip
+*.ids
+profile*.json
+__pycache__/
+# .NET
+bin/
+obj/
+*.user
+.vs/
+# web
+node_modules/
+dist/
+# local settings
+.env
+.env.*
+!.env.example
