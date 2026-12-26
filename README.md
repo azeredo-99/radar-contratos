@@ -2,13 +2,13 @@
 
 Search and follow Portuguese public contracts, built on the open data that IMPIC publishes every week from the Portal BASE.
 
-**Status:** the ingestion loads every yearly file into PostgreSQL, keeps it up to date each week, and groups contracts by authority and company through their NIF. The contracts are searchable through Elasticsearch, an HTTP API and a web app in Portuguese. Alerts and signals come next.
+**Status:** the ingestion loads every yearly file into PostgreSQL, keeps it up to date each week, and groups contracts by authority and company through their NIF. The contracts are searchable through Elasticsearch, an HTTP API and a web app in Portuguese, and any search can be followed by email. Signals come next.
 
 ## Documents
 
 - [Data profile](docs/data-profile.md): what the source files contain, measured on the 2012 and 2026 files.
 - [Specification](docs/specification.md): scope, requirements and acceptance criteria.
-- Architecture decisions: [stack](docs/adr/0001-stack.md), [weekly ingestion](docs/adr/0002-weekly-ingestion.md), [entities by NIF](docs/adr/0003-entities-by-nif.md), [awardees without a NIF and individuals](docs/adr/0004-awardees-without-nif-and-individuals.md), [SQL migrations and bulk merge](docs/adr/0005-sql-migrations-and-bulk-merge.md), [search index](docs/adr/0006-search-index.md).
+- Architecture decisions: [stack](docs/adr/0001-stack.md), [weekly ingestion](docs/adr/0002-weekly-ingestion.md), [entities by NIF](docs/adr/0003-entities-by-nif.md), [awardees without a NIF and individuals](docs/adr/0004-awardees-without-nif-and-individuals.md), [SQL migrations and bulk merge](docs/adr/0005-sql-migrations-and-bulk-merge.md), [search index](docs/adr/0006-search-index.md), [email alerts](docs/adr/0007-email-alerts.md).
 
 ## Running the ingestion
 
@@ -64,9 +64,30 @@ dotnet run --urls http://localhost:5080
 | `GET /api/entities/{id}` | Spellings, totals by year and procedure, and the ten entities it deals with most. |
 | `GET /api/status` | When the data was last loaded and indexed, per yearly file. |
 | `GET /api/quality` | The data-quality problems in each yearly file, and what each one means. |
+| `POST /api/alerts` | Asks for an alert: `{ "email", "query" }`, where `query` holds the search's filters. Sends a confirmation email; at most 10 requests an hour per client. |
+| `POST /api/alerts/confirm`, `/manage`, `/cancel` | `{ "token" }` from the links in the emails: confirm, show, or cancel and delete the address. |
+| `POST /api/alerts/unsubscribe?token=` | One-click unsubscribe from a mail app (RFC 8058). |
 | `GET /openapi/v1.json`, `GET /health` | The OpenAPI document, and a health check of PostgreSQL and Elasticsearch. |
 
 Individuals never appear in search or among entities. On a contract page their name is shown as published, without their tax number ([ADR-0004](docs/adr/0004-awardees-without-nif-and-individuals.md)). Each client is limited to 120 requests a minute.
+
+## Email alerts
+
+Any search with at least one word or filter can be followed by email. After each weekly run, once the run is indexed, each confirmed alert gets one email with the contracts first loaded since its previous email that match its search, newest first, up to 30, with a link to the rest. When nothing new matches, no email is sent. There are no accounts: an alert starts when its confirmation link is opened, and the link at the end of each email cancels it and deletes the address ([ADR-0007](docs/adr/0007-email-alerts.md)).
+
+`dotnet run -- alerts` sends the alerts for the latest indexed run. Running it again sends nothing: each alert gets at most one email per run (RF-09).
+
+In development the emails go to Mailpit (`docker compose up -d`), which keeps them at http://localhost:8025 and sends none. On a server, the API and the worker need the same settings:
+
+```
+Alerts__SigningKey=<random, 32 characters or more>
+Alerts__PublicUrl=https://<web app>
+Alerts__ApiUrl=https://<API>
+Alerts__FromAddress=alertas@<domain>
+Alerts__SmtpHost=<SMTP server>  Alerts__SmtpPort=587  Alerts__SmtpUser=...  Alerts__SmtpPassword=...
+```
+
+Without a signing key alerts are off: the endpoints are not mapped, `/api/status` says `"alerts": false`, and the web app doesn't offer them.
 
 ## The web app
 
@@ -80,7 +101,7 @@ npm test
 npm run build        # static files in web/dist
 ```
 
-Pages: contract search with filters and counts (`/`), a contract (`/contratos/{id}`), entity search (`/entidades`), an entity with its totals by year, procedure and CPV, its main counterparts and every spelling of its name (`/entidades/{id}`), data quality (`/qualidade`) and the method (`/sobre`). Every search is in the URL, with the same parameter names as the API, so it can be shared. Every page shows the date of the last successful load (RF-08).
+Pages: contract search with filters and counts (`/`), a contract (`/contratos/{id}`), entity search (`/entidades`), an entity with its totals by year, procedure and CPV, its main counterparts and every spelling of its name (`/entidades/{id}`), data quality (`/qualidade`), the method (`/sobre`), and the pages the alert emails link to (`/alertas/confirmar`, `/alertas/gerir`). Every search is in the URL, with the same parameter names as the API, so it can be shared. Every page shows the date of the last successful load (RF-08).
 
 The design is a reference tool rather than a product page: paper-coloured surface, Source Serif 4 for headings and IBM Plex Sans for text, both self-hosted, hairline rules instead of cards, and one blue for links and chart marks. Every text colour reaches 4.5:1 contrast in light and dark mode. Charts have a tooltip and a table view with the exact values.
 
@@ -95,6 +116,8 @@ dotnet test
 Unit tests cover NIF validation, parsing, the dataset catalogue, downloads and the schedule. Integration tests run the loader against PostgreSQL 18 in Docker (Testcontainers), including the acceptance criteria: loading a file twice changes nothing, a cancelled load leaves the data as it was, and a changed price is recorded with both values.
 
 The web tests (Vitest and Testing Library) render the pages against a mocked API: the search URL sent to the API, filters, errors in Portuguese, an individual shown without a link or a tax number, every year in an entity's chart, and highlights rendered as text, never as HTML.
+
+The alert tests load real runs one after another and check CA-08: an email lists exactly the contracts that are new and match, a corrected old contract is not listed, a run never sends an alert twice, a failed send is caught up by the next email, unconfirmed alerts get nothing and are deleted after a week, links are encoded, and names from the data are escaped in the HTML. Through the API: confirmation works once, a forged cancel link is refused, asking twice sends one email and gives the same answer, and asking for alerts has its own rate limit.
 
 The API tests start PostgreSQL and Elasticsearch in Docker, load sample contracts through the real ingestion, index them and call the API over HTTP: text search with and without accents, filters, sorting, paging, facets, validation, the rate limit, and the rule that a person's name never finds anything (CA-06).
 

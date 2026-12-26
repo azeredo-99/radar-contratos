@@ -1,8 +1,10 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, useSearchParams } from "react-router";
-import { searchQuery, type ContractHit, type ContractSearchResult, type FacetValue } from "../api";
+import { filterQuery, searchQuery, type ContractHit, type ContractSearchResult, type FacetValue } from "../api";
 import { formatCount, formatEuros, formatEurosShort, formatShortDate, highlightParts, plural } from "../format";
 import { cpvDivisionName, sortNames } from "../labels";
+import { AlertForm } from "../components/AlertForm";
+import { useStatus } from "../components/Layout";
 import { ErrorState, Loading, useTitle } from "../components/States";
 import { useApi } from "../useApi";
 
@@ -194,6 +196,8 @@ function Results({ result, loading, params, update }: {
 }) {
   const hasText = Boolean(params.get("q"));
   const sort = params.get("sort") ?? (hasText ? "relevance" : "newest");
+  const alerts = useStatus()?.alerts ?? false;
+  const filters = filterQuery(params);
 
   return (
     <div style={{ opacity: loading ? 0.6 : 1 }}>
@@ -211,6 +215,8 @@ function Results({ result, loading, params, update }: {
           </select>
         </label>
       </div>
+
+      {alerts && filters && <AlertForm query={filters} />}
 
       {result.total === 0 ? (
         <div className="state">

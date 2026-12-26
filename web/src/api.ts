@@ -131,6 +131,19 @@ export interface StatusView {
   years: { year: number; contracts: number; loadedAt: string; sourceModifiedAt: string | null; sha1: string }[];
   search: { indexedAt: string; documents: number; indexedRunId: number } | null;
   source: string;
+  /** Whether this server sends email alerts. */
+  alerts: boolean;
+}
+
+export interface AlertView {
+  id: number;
+  /** Partly hidden, for example a•••@exemplo.pt. */
+  email: string;
+  query: string;
+  description: string;
+  confirmed: boolean;
+  createdAt: string;
+  confirmedAt: string | null;
 }
 
 export interface QualityView {
@@ -151,17 +164,31 @@ export class ApiError extends Error {
   }
 }
 
-export async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
+export function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
+  return request<T>(path, { signal, headers: { Accept: "application/json" } });
+}
+
+/** POSTs JSON. Answers without a body (202 or 204) resolve to undefined. */
+export function postJson<T>(path: string, body: unknown): Promise<T> {
+  return request<T>(path, {
+    method: "POST",
+    headers: { Accept: "application/json", "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
+async function request<T>(path: string, init: RequestInit): Promise<T> {
   let response: Response;
   try {
-    response = await fetch(path, { signal, headers: { Accept: "application/json" } });
+    response = await fetch(path, init);
   } catch (error) {
     if ((error as Error).name === "AbortError") throw error;
     throw new ApiError(0, "Não foi possível contactar o servidor.");
   }
 
   if (response.ok) {
-    return (await response.json()) as T;
+    const text = await response.text();
+    return (text ? JSON.parse(text) : undefined) as T;
   }
 
   let problem: { title?: string; detail?: string; errors?: Record<string, string[]> } = {};
@@ -186,6 +213,21 @@ export const searchParameterNames = [
 ] as const;
 
 export type SearchParameter = (typeof searchParameterNames)[number];
+
+/** The parameters that choose which contracts match; an alert saves only these. */
+export const filterParameterNames: readonly SearchParameter[] = searchParameterNames.filter(
+  (name) => name !== "sort" && name !== "page" && name !== "pageSize",
+);
+
+/** The filters of a search, in the fixed order, or "" when there are none. */
+export function filterQuery(params: URLSearchParams): string {
+  const out = new URLSearchParams();
+  for (const name of filterParameterNames) {
+    const value = params.get(name)?.trim();
+    if (value) out.set(name, value);
+  }
+  return out.toString();
+}
 
 /** Keeps only the known, non-empty parameters, in a fixed order, so equal searches give equal URLs. */
 export function searchQuery(params: URLSearchParams): string {

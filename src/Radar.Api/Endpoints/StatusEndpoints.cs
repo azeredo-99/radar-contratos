@@ -16,7 +16,8 @@ public sealed record StatusView(
     long Contracts,
     IReadOnlyList<YearFileView> Years,
     SearchIndexView? Search,
-    string Source);
+    string Source,
+    bool Alerts);
 
 public sealed record QualityYear(int Year, int Read, int Rejected, IReadOnlyDictionary<string, int> Problems, IReadOnlyDictionary<string, int> Rejections);
 
@@ -49,7 +50,7 @@ public static class StatusEndpoints
 
     public static void MapStatusEndpoints(this IEndpointRouteBuilder app)
     {
-        app.MapGet("/api/status", async (RadarDb db, CancellationToken ct) =>
+        app.MapGet("/api/status", async (RadarDb db, [Microsoft.AspNetCore.Mvc.FromServices] Radar.Alerts.AlertOptions? alerts, CancellationToken ct) =>
         {
             var runs = db.IngestionRuns.AsNoTracking().OrderByDescending(r => r.Id);
             var years = await db.SourceFiles.AsNoTracking().OrderBy(f => f.Year)
@@ -65,7 +66,8 @@ public static class StatusEndpoints
                 years.Sum(y => (long)y.Contracts),
                 years,
                 search,
-                DatasetPage);
+                DatasetPage,
+                alerts is not null);
         })
         .WithTags("Status")
         .WithSummary("When the data was last updated, from which files, and the state of the search index.");

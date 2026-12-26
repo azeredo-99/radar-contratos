@@ -10,6 +10,8 @@ export default defineConfig({
   server: {
     port: 5173,
     proxy: { "/api": api, "/health": api },
+    // ../shared holds the CPV names the alert emails use too.
+    fs: { allow: [".", "../shared"] },
   },
   test: {
     environment: "jsdom",

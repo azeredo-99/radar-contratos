@@ -292,3 +292,13 @@ pre.record { font: 0.8rem/1.5 var(--mono); background: var(--surface-sunken); pa
   transform: translate(-50%, calc(-100% - 8px));
 }
 .tooltip strong { display: block; }
+
+/* Alerts */
+.alert-offer { margin: 0.75rem 0 0; font-size: 0.9rem; }
+.alert-box { margin: 0.75rem 0 0; padding: 0.9rem 1rem; border: 1px solid var(--rule-strong); background: var(--surface-sunken); }
+.alert-box p { margin: 0.5rem 0 0; }
+.alert-box p:first-child { margin-top: 0; }
+.alert-box label { display: block; font-weight: 600; font-size: 0.9rem; margin-bottom: 0.35rem; }
+.alert-row { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+.alert-row input { flex: 1 1 16rem; min-width: 0; }
+.alert-facts { margin: 1.25rem 0 1.5rem; }

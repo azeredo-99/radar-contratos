@@ -32,6 +32,12 @@ public sealed record ContractQuery
     public long? AuthorityId { get; init; }
     public long? AwardeeId { get; init; }
     public ContractSort? Sort { get; init; }
+
+    /// <summary>Only contracts first loaded after this ingestion run (alerts).</summary>
+    public long? NewAfterRun { get; init; }
+
+    /// <summary>Only contracts first loaded in this ingestion run or before it (alerts).</summary>
+    public long? NewUpToRun { get; init; }
     public int Page { get; init; } = 1;
     public int PageSize { get; init; } = 20;
 
@@ -127,6 +133,14 @@ public sealed class ContractSearch(ElasticsearchClient elastic, SearchOptions op
         AddTerm(filters, "procedure_type", q.ProcedureType);
         AddTerm(filters, "authorities.entity_id", q.AuthorityId);
         AddTerm(filters, "awardees.entity_id", q.AwardeeId);
+
+        if (q.NewAfterRun is not null || q.NewUpToRun is not null)
+        {
+            var range = new JsonObject();
+            if (q.NewAfterRun is { } after) range["gt"] = after;
+            if (q.NewUpToRun is { } upTo) range["lte"] = upTo;
+            filters.Add(Leaf("range", "first_seen_run", range));
+        }
 
         if (q.MinPrice is not null || q.MaxPrice is not null)
         {

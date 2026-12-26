@@ -5,6 +5,8 @@ using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
+using Npgsql;
+using Radar.Alerts;
 using Radar.Api.Data;
 using Radar.Api.Endpoints;
 using Radar.Search;
@@ -26,6 +28,20 @@ builder.Services.AddHttpClient<ElasticsearchClient>(http =>
 });
 builder.Services.AddTransient<ContractSearch>();
 
+// Alerts are on when they have a signing key; without one the endpoints are not mapped.
+var alerts = builder.Configuration.GetSection("Alerts").Get<AlertOptions>();
+if (alerts is { SigningKey.Length: > 0 })
+{
+    alerts.Validate();
+    builder.Services.AddSingleton(alerts);
+    builder.Services.AddSingleton(NpgsqlDataSource.Create(connectionString));
+    builder.Services.AddSingleton(TimeProvider.System);
+    builder.Services.AddSingleton<AlertTokens>();
+    builder.Services.AddSingleton<AlertEmails>();
+    builder.Services.AddSingleton<AlertStore>();
+    builder.Services.AddSingleton<IAlertMailer, SmtpAlertMailer>();
+}
+
 builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Add(new JsonStringEnumConverter(JsonNamingPolicy.CamelCase)));
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<SearchUnavailableHandler>();
@@ -42,6 +58,12 @@ builder.Services.AddRateLimiter(options =>
     options.AddPolicy("api", context => RateLimitPartition.GetFixedWindowLimiter(
         context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = perMinute, Window = TimeSpan.FromMinutes(1) }));
+
+    // Asking for an alert sends an email, so it has a much lower limit.
+    var alertsPerHour = builder.Configuration.GetValue("RateLimit:AlertsPerHour", 10);
+    options.AddPolicy("alerts", context => RateLimitPartition.GetFixedWindowLimiter(
+        context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = alertsPerHour, Window = TimeSpan.FromHours(1) }));
 });
 
 var origins = builder.Configuration.GetSection("Cors:Origins").Get<string[]>() ?? [];
@@ -61,6 +83,10 @@ var api = app.MapGroup("").RequireRateLimiting("api");
 api.MapContractEndpoints();
 api.MapEntityEndpoints();
 api.MapStatusEndpoints();
+if (alerts is { SigningKey.Length: > 0 })
+{
+    api.MapAlertEndpoints();
+}
 
 app.Run();
 

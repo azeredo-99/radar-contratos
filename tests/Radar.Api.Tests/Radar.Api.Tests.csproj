@@ -26,6 +26,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\..\src\Radar.Alerts\Radar.Alerts.csproj" />
     <ProjectReference Include="..\..\src\Radar.Api\Radar.Api.csproj" />
     <ProjectReference Include="..\..\src\Radar.Ingestion\Radar.Ingestion.csproj" />
     <ProjectReference Include="..\..\src\Radar.Search\Radar.Search.csproj" />

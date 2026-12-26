@@ -34,7 +34,7 @@ public sealed class ContractIndexer(
         SELECT c.id, c.object, c.description, c.procedure_type, c.contract_types, c.main_cpv, c.cpv_codes,
                c.places, c.signed_on, c.published_on, c.year, c.price, c.problems,
                c.missing_since_run_id IS NOT NULL AS missing,
-               coalesce(pp.parties, '[]')
+               coalesce(pp.parties, '[]'), c.first_seen_run_id
         FROM contracts c
         LEFT JOIN LATERAL (
             SELECT json_agg(json_build_object('role', p.role, 'entity_id', p.entity_id, 'name', p.name)
@@ -46,12 +46,24 @@ public sealed class ContractIndexer(
 
     private static readonly string Mapping = ReadMapping();
 
+    /// <summary>A hash of the mapping file, stored in each index so a changed mapping is noticed.</summary>
+    internal static readonly string MappingVersion =
+        Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(Mapping)))[..16];
+
     /// <summary>Indexes what changed since the last indexing, or everything if there is no index yet.</summary>
     public async Task<IndexResult> IndexChangesAsync(CancellationToken cancellationToken)
     {
         var state = await ReadStateAsync(cancellationToken);
         if (state is null || !await elastic.ExistsAsync($"/{state.Value.Index}", cancellationToken))
         {
+            return await RebuildAsync(cancellationToken);
+        }
+
+        // An index built from an older mapping can't take the new documents: build it again.
+        var stored = await elastic.SendAsync(HttpMethod.Get, $"/{state.Value.Index}/_mapping", null, cancellationToken);
+        if (stored[state.Value.Index]?["mappings"]?["_meta"]?["mapping_version"]?.GetValue<string>() != MappingVersion)
+        {
+            logger.LogInformation("The mapping of {Index} is out of date; rebuilding", state.Value.Index);
             return await RebuildAsync(cancellationToken);
         }
 
@@ -78,6 +90,7 @@ public sealed class ContractIndexer(
 
         var mapping = JsonNode.Parse(Mapping)!;
         mapping["settings"]!["refresh_interval"] = "-1"; // no refreshes while loading
+        mapping["mappings"]!["_meta"] = new JsonObject { ["mapping_version"] = MappingVersion };
         await elastic.SendAsync(HttpMethod.Put, $"/{index}", mapping, cancellationToken);
         try
         {
@@ -246,6 +259,7 @@ internal static class ContractDocument
             ["year"] = row.IsDBNull(10) ? null : row.GetInt32(10),
             ["price"] = row.IsDBNull(11) ? null : row.GetDecimal(11),
             ["problems"] = Array(row.GetFieldValue<string[]>(12)),
+            ["first_seen_run"] = row.GetInt64(15),
         };
 
         var authorities = new JsonArray();

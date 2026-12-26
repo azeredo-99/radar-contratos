@@ -13,6 +13,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\Radar.Alerts\Radar.Alerts.csproj" />
     <ProjectReference Include="..\Radar.Ingestion\Radar.Ingestion.csproj" />
     <ProjectReference Include="..\Radar.Search\Radar.Search.csproj" />
   </ItemGroup>

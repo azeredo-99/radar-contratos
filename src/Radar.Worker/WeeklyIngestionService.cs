@@ -1,9 +1,10 @@
+using Radar.Alerts;
 using Radar.Ingestion;
 using Radar.Search;
 
 namespace Radar.Worker;
 
-/// <summary>Runs the ingestion and then the search indexing once a week, and optionally once at startup.</summary>
+/// <summary>Runs the ingestion, the search indexing and the alerts once a week, and optionally once at startup.</summary>
 public sealed class WeeklyIngestionService(
     IServiceProvider services,
     WeeklySchedule schedule,
@@ -39,6 +40,12 @@ public sealed class WeeklyIngestionService(
             if (summary.Status is "succeeded" or "partial")
             {
                 await scope.ServiceProvider.GetRequiredService<ContractIndexer>().IndexChangesAsync(stoppingToken);
+
+                // Only after indexing, so the alerts search what this run loaded.
+                if (summary.RunId is { } runId && scope.ServiceProvider.GetService<AlertSender>() is { } alerts)
+                {
+                    await alerts.SendForRunAsync(runId, stoppingToken);
+                }
             }
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)

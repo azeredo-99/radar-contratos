@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
 
   <ItemGroup>
+    <ProjectReference Include="..\Radar.Alerts\Radar.Alerts.csproj" />
     <ProjectReference Include="..\Radar.Search\Radar.Search.csproj" />
   </ItemGroup>
 

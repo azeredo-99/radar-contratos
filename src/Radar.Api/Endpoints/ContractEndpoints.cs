@@ -25,17 +25,6 @@ public sealed class ContractSearchParameters
     [FromQuery] public string? Sort { get; init; }
     [FromQuery] public int? Page { get; init; }
     [FromQuery] public int? PageSize { get; init; }
-
-    public ContractQuery ToQuery() => new()
-    {
-        Text = Text, Cpv = Cpv, District = District, Municipality = Municipality, ProcedureType = ProcedureType,
-        MinPrice = MinPrice, MaxPrice = MaxPrice, SignedFrom = SignedFrom, SignedTo = SignedTo,
-        AuthorityId = AuthorityId, AwardeeId = AwardeeId, Page = Page ?? 1, PageSize = PageSize ?? 20,
-        Sort = Enum.TryParse<ContractSort>(Sort, ignoreCase: true, out var sort) ? sort : null,
-    };
-
-    public bool HasUnknownSort =>
-        !string.IsNullOrWhiteSpace(Sort) && (!Enum.TryParse<ContractSort>(Sort, ignoreCase: true, out _) || int.TryParse(Sort, out _));
 }
 
 public sealed record PartyView(string Role, string? Name, string? Nif, string? Country, bool IsIndividual, long? EntityId, string? EntityName);
@@ -77,15 +66,11 @@ public static partial class ContractEndpoints
     {
         var group = app.MapGroup("/api/contracts").WithTags("Contracts");
 
-        group.MapGet("", async Task<IResult> ([AsParameters] ContractSearchParameters parameters, ContractSearch search, CancellationToken ct) =>
+        // The parameters object documents the query in OpenAPI; the search itself is read by the same
+        // parser that reads saved alerts, so both understand a search the same way.
+        group.MapGet("", async Task<IResult> ([AsParameters] ContractSearchParameters _, HttpRequest request, ContractSearch search, CancellationToken ct) =>
         {
-            var query = parameters.ToQuery();
-            var errors = query.Validate().ToDictionary(e => e.Key, e => new[] { e.Value });
-            if (parameters.HasUnknownSort)
-            {
-                errors["sort"] = ["Sort by relevance, newest, oldest, priceHigh or priceLow."];
-            }
-
+            var (query, errors) = ContractQueryParser.Parse(request.Query.Select(p => new KeyValuePair<string, string?>(p.Key, p.Value.ToString())));
             if (errors.Count > 0)
             {
                 return TypedResults.ValidationProblem(errors);

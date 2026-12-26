@@ -1,6 +1,7 @@
 import type { RouteObject } from "react-router";
 import { Layout } from "./components/Layout";
 import { AboutPage, NotFoundPage } from "./pages/AboutPage";
+import { AlertConfirmPage, AlertManagePage } from "./pages/AlertPages";
 import { ContractPage } from "./pages/ContractPage";
 import { EntitiesPage } from "./pages/EntitiesPage";
 import { EntityPage } from "./pages/EntityPage";
@@ -17,6 +18,8 @@ export const routes: RouteObject[] = [
       { path: "entidades/:id", element: <EntityPage /> },
       { path: "qualidade", element: <QualityPage /> },
       { path: "sobre", element: <AboutPage /> },
+      { path: "alertas/confirmar", element: <AlertConfirmPage /> },
+      { path: "alertas/gerir", element: <AlertManagePage /> },
       { path: "*", element: <NotFoundPage /> },
     ],
   },

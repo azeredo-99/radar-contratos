@@ -46,7 +46,8 @@
           "name": { "type": "text", "analyzer": "portuguese_folded" }
         }
       },
-      "problems": { "type": "keyword" }
+      "problems": { "type": "keyword" },
+      "first_seen_run": { "type": "long" }
     }
   }
 }

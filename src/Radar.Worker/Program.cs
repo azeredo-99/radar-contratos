@@ -1,5 +1,6 @@
 using System.Globalization;
 using Npgsql;
+using Radar.Alerts;
 using Radar.Ingestion;
 using Radar.Ingestion.Source;
 using Radar.Ingestion.Storage;
@@ -12,9 +13,10 @@ using Radar.Worker;
 //   Radar.Worker entities              rebuild entities from the loaded contracts and exit
 //   Radar.Worker index                 send contracts changed since the last indexing to Elasticsearch
 //   Radar.Worker reindex               build a new search index from every contract and switch to it
+//   Radar.Worker alerts                send the alerts for the latest run that has not had them
 //   Radar.Worker ingest [--year 2026]... [--force] [--file contratos2026.zip]...
 //                                      run once and exit (exit code 1 if any year failed)
-var command = args is ["migrate" or "ingest" or "entities" or "index" or "reindex", ..] ? args[0] : null;
+var command = args is ["migrate" or "ingest" or "entities" or "index" or "reindex" or "alerts", ..] ? args[0] : null;
 
 // Command options are read below, so they are not passed on as configuration.
 var builder = Host.CreateApplicationBuilder(command is null ? args : []);
@@ -42,6 +44,20 @@ builder.Services.AddHttpClient<ElasticsearchClient>(http =>
     http.Timeout = TimeSpan.FromMinutes(5);
 });
 builder.Services.AddTransient<ContractIndexer>();
+builder.Services.AddTransient<ContractSearch>();
+
+// Alerts are sent when they have a signing key (the same key as the API's).
+var alerts = builder.Configuration.GetSection("Alerts").Get<AlertOptions>();
+if (alerts is { SigningKey.Length: > 0 })
+{
+    alerts.Validate();
+    builder.Services.AddSingleton(alerts);
+    builder.Services.AddSingleton<AlertTokens>();
+    builder.Services.AddSingleton<AlertEmails>();
+    builder.Services.AddSingleton<AlertStore>();
+    builder.Services.AddSingleton<IAlertMailer, SmtpAlertMailer>();
+    builder.Services.AddTransient<AlertSender>();
+}
 
 if (command is null)
 {
@@ -68,6 +84,24 @@ switch (command)
         var indexed = command == "index" ? await indexer.IndexChangesAsync(cancel.Token) : await indexer.RebuildAsync(cancel.Token);
         Console.WriteLine($"{indexed.Mode}: {indexed.Indexed} indexed, {indexed.Deleted} deleted, {indexed.DocumentCount} in {indexed.IndexName}, in {indexed.Duration.TotalSeconds:F0} s, peak memory {System.Diagnostics.Process.GetCurrentProcess().PeakWorkingSet64 / 1048576} MB");
         return 0;
+    case "alerts":
+        if (host.Services.GetService<AlertSender>() is not { } alertSender)
+        {
+            Console.Error.WriteLine("Alerts are off: set Alerts:SigningKey.");
+            return 1;
+        }
+
+        // The latest run that was indexed: its contracts are the ones searches can find.
+        long indexedRun;
+        await using (var latest = host.Services.GetRequiredService<NpgsqlDataSource>().CreateCommand(
+            "SELECT coalesce(max(r.id), 0) FROM ingestion_runs r, search_index_state s WHERE r.status IN ('succeeded', 'partial') AND r.id <= s.indexed_run_id"))
+        {
+            indexedRun = (long)(await latest.ExecuteScalarAsync(cancel.Token))!;
+        }
+
+        var result = await alertSender.SendForRunAsync(indexedRun, cancel.Token);
+        Console.WriteLine($"Run {indexedRun}: {result.Alerts} alerts due, {result.Sent} sent, {result.NothingNew} with nothing new, {result.Failed} failed, {result.Skipped} already handled");
+        return result.Failed == 0 ? 0 : 1;
     case "ingest":
         var request = new IngestionRequest
         {
@@ -83,6 +117,11 @@ switch (command)
         {
             var changes = await host.Services.GetRequiredService<ContractIndexer>().IndexChangesAsync(cancel.Token);
             Console.WriteLine($"search: {changes.Mode}, {changes.Indexed} indexed, {changes.Deleted} deleted");
+            if (summary.RunId is { } runId && host.Services.GetService<AlertSender>() is { } sender)
+            {
+                var sent = await sender.SendForRunAsync(runId, cancel.Token);
+                Console.WriteLine($"alerts: {sent.Sent} sent, {sent.NothingNew} with nothing new, {sent.Failed} failed");
+            }
         }
 
         foreach (var year in summary.Years)
