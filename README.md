@@ -2,7 +2,7 @@
 
 Search and follow Portuguese public contracts, built on the open data that IMPIC publishes every week from the Portal BASE.
 
-**Status:** the ingestion loads every yearly file into PostgreSQL, keeps it up to date each week, and groups contracts by authority and company through their NIF. The contracts are searchable through Elasticsearch and an HTTP API. The web app comes next.
+**Status:** the ingestion loads every yearly file into PostgreSQL, keeps it up to date each week, and groups contracts by authority and company through their NIF. The contracts are searchable through Elasticsearch, an HTTP API and a web app in Portuguese. Alerts and signals come next.
 
 ## Documents
 
@@ -68,6 +68,22 @@ dotnet run --urls http://localhost:5080
 
 Individuals never appear in search or among entities. On a contract page their name is shown as published, without their tax number ([ADR-0004](docs/adr/0004-awardees-without-nif-and-individuals.md)). Each client is limited to 120 requests a minute.
 
+## The web app
+
+React and TypeScript, built with Vite, in `web/`. Requires Node 22. With the API running on port 5080:
+
+```
+cd web
+npm install
+npm run dev          # http://localhost:5173, forwards /api to the API
+npm test
+npm run build        # static files in web/dist
+```
+
+Pages: contract search with filters and counts (`/`), a contract (`/contratos/{id}`), entity search (`/entidades`), an entity with its totals by year, procedure and CPV, its main counterparts and every spelling of its name (`/entidades/{id}`), data quality (`/qualidade`) and the method (`/sobre`). Every search is in the URL, with the same parameter names as the API, so it can be shared. Every page shows the date of the last successful load (RF-08).
+
+The design is a reference tool rather than a product page: paper-coloured surface, Source Serif 4 for headings and IBM Plex Sans for text, both self-hosted, hairline rules instead of cards, and one blue for links and chart marks. Every text colour reaches 4.5:1 contrast in light and dark mode. Charts have a tooltip and a table view with the exact values.
+
 To measure search latency against a running API: `python tools/loadtest/search_p95.py http://localhost:5080 1000 8`.
 
 ## Tests
@@ -77,6 +93,8 @@ dotnet test
 ```
 
 Unit tests cover NIF validation, parsing, the dataset catalogue, downloads and the schedule. Integration tests run the loader against PostgreSQL 18 in Docker (Testcontainers), including the acceptance criteria: loading a file twice changes nothing, a cancelled load leaves the data as it was, and a changed price is recorded with both values.
+
+The web tests (Vitest and Testing Library) render the pages against a mocked API: the search URL sent to the API, filters, errors in Portuguese, an individual shown without a link or a tax number, every year in an entity's chart, and highlights rendered as text, never as HTML.
 
 The API tests start PostgreSQL and Elasticsearch in Docker, load sample contracts through the real ingestion, index them and call the API over HTTP: text search with and without accents, filters, sorting, paging, facets, validation, the rate limit, and the rule that a person's name never finds anything (CA-06).
 

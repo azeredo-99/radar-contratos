@@ -13,6 +13,8 @@ public sealed record YearRow(string Role, int Year, int Contracts, decimal Value
 
 public sealed record ProcedureRow(string Role, string? ProcedureType, int Contracts, decimal Value);
 
+public sealed record CpvRow(string Role, string? CpvDivision, int Contracts, decimal Value);
+
 public sealed record CounterpartRow(long EntityId, string? Name, int Contracts, decimal Value);
 
 public sealed record EntityView(
@@ -28,12 +30,12 @@ public sealed record EntityView(
     DateOnly? LastSignedOn,
     IReadOnlyList<YearRow> ByYear,
     IReadOnlyList<ProcedureRow> ByProcedure,
+    IReadOnlyList<CpvRow> ByCpvDivision,
     IReadOnlyList<CounterpartRow> TopAwardees,
     IReadOnlyList<CounterpartRow> TopAuthorities);
 
 public static class EntityEndpoints
 {
-    private const int NamesShown = 25;
     private const int CounterpartsShown = 10;
 
     public static void MapEntityEndpoints(this IEndpointRouteBuilder app)
@@ -83,10 +85,10 @@ public static class EntityEndpoints
         var names = await db.EntityNames.AsNoTracking()
             .Where(n => n.EntityId == id)
             .OrderByDescending(n => n.ContractCount).ThenBy(n => n.Name)
-            .Take(NamesShown)
             .Select(n => new NameView(n.Name, n.ContractCount, n.FirstSignedOn, n.LastSignedOn))
             .ToListAsync(ct);
 
+        // CA-05: every spelling found is listed, however many there are.
         // Every total counts current contracts once per role, and only positive prices.
         var byYear = await db.Database.SqlQuery<YearRow>($"""
             SELECT role AS "Role", extract(year FROM signed_on)::int AS "Year", count(*)::int AS "Contracts",
@@ -106,11 +108,20 @@ public static class EntityEndpoints
             GROUP BY 1, 2 ORDER BY 3 DESC
             """).ToListAsync(ct);
 
+        var byCpv = await db.Database.SqlQuery<CpvRow>($"""
+            SELECT role AS "Role", left(main_cpv, 2) AS "CpvDivision", count(*)::int AS "Contracts",
+                   coalesce(sum(price) FILTER (WHERE price > 0), 0) AS "Value"
+            FROM (SELECT DISTINCT p.role, c.id, c.main_cpv, c.price
+                  FROM contract_parties p JOIN contracts c ON c.id = p.contract_id
+                  WHERE p.entity_id = {id} AND c.missing_since_run_id IS NULL) d
+            GROUP BY 1, 2 ORDER BY 3 DESC
+            """).ToListAsync(ct);
+
         return new EntityView(
             entity.Id, entity.DisplayName, entity.Country, entity.Identifier, entity.NameCount, names,
             new RoleTotals(entity.AuthorityContracts, entity.AuthorityValue),
             new RoleTotals(entity.AwardeeContracts, entity.AwardeeValue),
-            entity.FirstSignedOn, entity.LastSignedOn, byYear, byProcedure,
+            entity.FirstSignedOn, entity.LastSignedOn, byYear, byProcedure, byCpv,
             await CounterpartsAsync(db, id, "authority", ct),
             await CounterpartsAsync(db, id, "awardee", ct));
     }

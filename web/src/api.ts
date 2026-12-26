@@ -1,0 +1,198 @@
+// Types and calls for the Radar API (src/Radar.Api). Field names match the JSON it returns.
+
+export interface PartyHit {
+  entityId: number | null;
+  name: string | null;
+}
+
+export interface ContractHit {
+  id: number;
+  object: string | null;
+  procedureType: string | null;
+  mainCpv: string | null;
+  signedOn: string | null;
+  price: number | null;
+  municipalities: string[];
+  authorities: PartyHit[];
+  awardees: PartyHit[];
+  highlights: string[];
+}
+
+export interface FacetValue {
+  value: string;
+  count: number;
+}
+
+export type FacetName = "procedureType" | "district" | "cpvDivision" | "year";
+
+export interface ContractSearchResult {
+  total: number;
+  totalValue: number;
+  page: number;
+  pageSize: number;
+  hits: ContractHit[];
+  facets: Record<FacetName, FacetValue[]>;
+}
+
+export interface PartyView {
+  role: "authority" | "awardee";
+  name: string | null;
+  nif: string | null;
+  country: string | null;
+  isIndividual: boolean;
+  entityId: number | null;
+  entityName: string | null;
+}
+
+export interface ChangeView {
+  runId: number;
+  field: string;
+  oldValue: unknown;
+  newValue: unknown;
+}
+
+export interface ContractView {
+  id: number;
+  object: string | null;
+  description: string | null;
+  procedureType: string | null;
+  contractTypes: string[];
+  publishedOn: string | null;
+  signedOn: string | null;
+  awardDecidedOn: string | null;
+  closedOn: string | null;
+  price: number | null;
+  basePrice: number | null;
+  effectivePrice: number | null;
+  executionDays: number | null;
+  mainCpv: string | null;
+  cpvCodes: string[];
+  places: string[];
+  regime: string | null;
+  legalBasis: string | null;
+  centralised: boolean | null;
+  status: string | null;
+  problems: string[];
+  missingFromLatestFile: boolean;
+  authorities: PartyView[];
+  awardees: PartyView[];
+  changes: ChangeView[];
+  published: Record<string, unknown>;
+  sourceUrl: string;
+}
+
+export interface EntitySummary {
+  id: number;
+  name: string | null;
+  country: string;
+  identifier: string;
+  authorityContracts: number;
+  awardeeContracts: number;
+}
+
+export type Role = "authority" | "awardee";
+
+export interface EntityView {
+  id: number;
+  name: string | null;
+  country: string;
+  identifier: string;
+  nameCount: number;
+  names: { name: string; contracts: number; firstSignedOn: string | null; lastSignedOn: string | null }[];
+  asAuthority: { contracts: number; value: number };
+  asAwardee: { contracts: number; value: number };
+  firstSignedOn: string | null;
+  lastSignedOn: string | null;
+  byYear: { role: Role; year: number; contracts: number; value: number }[];
+  byProcedure: { role: Role; procedureType: string | null; contracts: number; value: number }[];
+  byCpvDivision: { role: Role; cpvDivision: string | null; contracts: number; value: number }[];
+  topAwardees: Counterpart[];
+  topAuthorities: Counterpart[];
+}
+
+export interface Counterpart {
+  entityId: number;
+  name: string | null;
+  contracts: number;
+  value: number;
+}
+
+export interface RunView {
+  id: number;
+  status: string;
+  startedAt: string;
+  finishedAt: string | null;
+}
+
+export interface StatusView {
+  lastRun: RunView | null;
+  lastSuccessfulRun: RunView | null;
+  contracts: number;
+  years: { year: number; contracts: number; loadedAt: string; sourceModifiedAt: string | null; sha1: string }[];
+  search: { indexedAt: string; documents: number; indexedRunId: number } | null;
+  source: string;
+}
+
+export interface QualityView {
+  definitions: Record<string, string>;
+  totals: Record<string, number>;
+  years: { year: number; read: number; rejected: number; problems: Record<string, number>; rejections: Record<string, number> }[];
+}
+
+/** An error the API answered with. `errors` holds the field messages of a 400. */
+export class ApiError extends Error {
+  readonly status: number;
+  readonly errors: Record<string, string[]>;
+
+  constructor(status: number, message: string, errors: Record<string, string[]> = {}) {
+    super(message);
+    this.status = status;
+    this.errors = errors;
+  }
+}
+
+export async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
+  let response: Response;
+  try {
+    response = await fetch(path, { signal, headers: { Accept: "application/json" } });
+  } catch (error) {
+    if ((error as Error).name === "AbortError") throw error;
+    throw new ApiError(0, "Não foi possível contactar o servidor.");
+  }
+
+  if (response.ok) {
+    return (await response.json()) as T;
+  }
+
+  let problem: { title?: string; detail?: string; errors?: Record<string, string[]> } = {};
+  try {
+    problem = await response.json();
+  } catch {
+    // Not every error has a body.
+  }
+
+  const message =
+    response.status === 404 ? "Não encontrado." :
+    response.status === 429 ? "Demasiados pedidos seguidos. Tente de novo dentro de um minuto." :
+    response.status === 503 ? "A pesquisa está temporariamente indisponível." :
+    problem.detail ?? problem.title ?? `O servidor respondeu ${response.status}.`;
+  throw new ApiError(response.status, message, problem.errors ?? {});
+}
+
+/** The search parameters the API understands. The web app's URL uses the same names. */
+export const searchParameterNames = [
+  "q", "cpv", "district", "municipality", "procedure", "minPrice", "maxPrice",
+  "from", "to", "authority", "awardee", "sort", "page", "pageSize",
+] as const;
+
+export type SearchParameter = (typeof searchParameterNames)[number];
+
+/** Keeps only the known, non-empty parameters, in a fixed order, so equal searches give equal URLs. */
+export function searchQuery(params: URLSearchParams): string {
+  const out = new URLSearchParams();
+  for (const name of searchParameterNames) {
+    const value = params.get(name)?.trim();
+    if (value) out.set(name, value);
+  }
+  return out.toString();
+}

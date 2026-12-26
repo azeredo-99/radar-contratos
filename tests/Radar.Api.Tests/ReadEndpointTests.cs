@@ -112,6 +112,8 @@ public sealed class ReadEndpointTests(SearchFixture search) : IAsyncLifetime
             entity.GetProperty("byYear").EnumerateArray().Select(y =>
                 $"{y.GetProperty("role").GetString()}:{y.GetProperty("year").GetInt32()}:{y.GetProperty("contracts").GetInt32()}:{y.GetProperty("value").GetDecimal():0}")));
         Assert.Equal(2, entity.GetProperty("byProcedure").GetArrayLength());
+        Assert.Equal("72:3,45:1", string.Join(",", entity.GetProperty("byCpvDivision").EnumerateArray()
+            .Select(c => $"{c.GetProperty("cpvDivision").GetString()}:{c.GetProperty("contracts").GetInt32()}")));
 
         // Its suppliers are the two companies; the two individuals are never listed.
         var suppliers = entity.GetProperty("topAwardees").EnumerateArray().Select(a => a.GetProperty("name").GetString()).Order().ToArray();
