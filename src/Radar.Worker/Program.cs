@@ -3,15 +3,18 @@ using Npgsql;
 using Radar.Ingestion;
 using Radar.Ingestion.Source;
 using Radar.Ingestion.Storage;
+using Radar.Search;
 using Radar.Worker;
 
 // Usage:
 //   Radar.Worker                       run the weekly schedule
 //   Radar.Worker migrate               apply database migrations and exit
 //   Radar.Worker entities              rebuild entities from the loaded contracts and exit
+//   Radar.Worker index                 send contracts changed since the last indexing to Elasticsearch
+//   Radar.Worker reindex               build a new search index from every contract and switch to it
 //   Radar.Worker ingest [--year 2026]... [--force] [--file contratos2026.zip]...
 //                                      run once and exit (exit code 1 if any year failed)
-var command = args is ["migrate" or "ingest" or "entities", ..] ? args[0] : null;
+var command = args is ["migrate" or "ingest" or "entities" or "index" or "reindex", ..] ? args[0] : null;
 
 // Command options are read below, so they are not passed on as configuration.
 var builder = Host.CreateApplicationBuilder(command is null ? args : []);
@@ -30,6 +33,15 @@ builder.Services.AddHttpClient<FileDownloader>(http =>
     http.Timeout = TimeSpan.FromMinutes(15);
 });
 builder.Services.AddTransient<IngestionRunner>();
+
+var search = builder.Configuration.GetSection("Search").Get<SearchOptions>() ?? new SearchOptions();
+builder.Services.AddSingleton(search);
+builder.Services.AddHttpClient<ElasticsearchClient>(http =>
+{
+    http.BaseAddress = search.ElasticsearchUrl;
+    http.Timeout = TimeSpan.FromMinutes(5);
+});
+builder.Services.AddTransient<ContractIndexer>();
 
 if (command is null)
 {
@@ -51,6 +63,11 @@ switch (command)
         var built = await new EntityBuilder(host.Services.GetRequiredService<NpgsqlDataSource>()).RebuildAsync(cancel.Token);
         Console.WriteLine($"{built.Entities} entities ({built.NewEntities} new, {built.RemovedEntities} removed), {built.Names} spellings, {built.LinkedParties} parties linked, in {clock.Elapsed.TotalSeconds:F1} s");
         return 0;
+    case "index" or "reindex":
+        var indexer = host.Services.GetRequiredService<ContractIndexer>();
+        var indexed = command == "index" ? await indexer.IndexChangesAsync(cancel.Token) : await indexer.RebuildAsync(cancel.Token);
+        Console.WriteLine($"{indexed.Mode}: {indexed.Indexed} indexed, {indexed.Deleted} deleted, {indexed.DocumentCount} in {indexed.IndexName}, in {indexed.Duration.TotalSeconds:F0} s, peak memory {System.Diagnostics.Process.GetCurrentProcess().PeakWorkingSet64 / 1048576} MB");
+        return 0;
     case "ingest":
         var request = new IngestionRequest
         {
@@ -62,6 +79,12 @@ switch (command)
                 : null,
         };
         var summary = await host.Services.GetRequiredService<IngestionRunner>().RunAsync(request, cancel.Token);
+        if (summary.Status is "succeeded" or "partial")
+        {
+            var changes = await host.Services.GetRequiredService<ContractIndexer>().IndexChangesAsync(cancel.Token);
+            Console.WriteLine($"search: {changes.Mode}, {changes.Indexed} indexed, {changes.Deleted} deleted");
+        }
+
         foreach (var year in summary.Years)
         {
             Console.WriteLine(year.Result is { } r

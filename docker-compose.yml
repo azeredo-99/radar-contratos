@@ -1,4 +1,4 @@
-# Local development: PostgreSQL for the ingestion worker.
+# Local development: PostgreSQL and Elasticsearch.
 #   docker compose up -d
 #   dotnet run --project src/Radar.Worker -- ingest --year 2026
 services:
@@ -17,5 +17,21 @@ services:
       interval: 5s
       retries: 10
 
+  elasticsearch:
+    image: elasticsearch:9.6.0
+    environment:
+      discovery.type: single-node
+      xpack.security.enabled: "false"   # local development only
+      ES_JAVA_OPTS: -Xms1g -Xmx1g
+    ports:
+      - "9200:9200"
+    volumes:
+      - radar-elasticsearch:/usr/share/elasticsearch/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs http://localhost:9200/_cluster/health?wait_for_status=yellow&timeout=5s"]
+      interval: 10s
+      retries: 20
+
 volumes:
   radar-postgres:
+  radar-elasticsearch:

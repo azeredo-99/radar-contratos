@@ -67,7 +67,7 @@ public sealed class SchemaMigrator(NpgsqlDataSource dataSource, ILogger<SchemaMi
     private static async Task Execute(
         NpgsqlConnection connection, string sql, CancellationToken cancellationToken, params (string Name, object Value)[] parameters)
     {
-        await using var command = new NpgsqlCommand(sql, connection);
+        await using var command = new NpgsqlCommand(sql, connection) { CommandTimeout = 0 }; // migrations may rewrite millions of rows
         foreach (var (name, value) in parameters)
         {
             command.Parameters.AddWithValue(name, value);

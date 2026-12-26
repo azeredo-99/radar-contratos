@@ -73,11 +73,11 @@ public sealed class ContractLoader(NpgsqlDataSource dataSource)
             id, source_year, year, procedure_id, procedure_type, object, description, contract_types,
             published_on, signed_on, award_decided_on, closed_on, price, base_price, effective_price,
             execution_days, main_cpv, cpv_codes, places, regime, legal_basis, centralised, status,
-            problems, raw, raw_hash, first_seen_run_id, changed_run_id)
+            problems, raw, raw_hash, first_seen_run_id, changed_run_id, touched_run_id)
         SELECT s.id, s.source_year, s.year, s.procedure_id, s.procedure_type, s.object, s.description, s.contract_types,
                s.published_on, s.signed_on, s.award_decided_on, s.closed_on, s.price, s.base_price, s.effective_price,
                s.execution_days, s.main_cpv, s.cpv_codes, s.places, s.regime, s.legal_basis, s.centralised, s.status,
-               s.problems, s.raw, s.raw_hash, @run, @run
+               s.problems, s.raw, s.raw_hash, @run, @run, @run
         FROM stage_contracts s
         JOIN stage_diff d ON d.id = s.id
         WHERE d.is_new;
@@ -91,14 +91,15 @@ public sealed class ContractLoader(NpgsqlDataSource dataSource)
             main_cpv = s.main_cpv, cpv_codes = s.cpv_codes, places = s.places, regime = s.regime,
             legal_basis = s.legal_basis, centralised = s.centralised, status = s.status,
             problems = s.problems, raw = s.raw, raw_hash = s.raw_hash,
-            changed_run_id = @run, missing_since_run_id = NULL
+            changed_run_id = @run, touched_run_id = @run, missing_since_run_id = NULL
         FROM stage_contracts s
         JOIN stage_diff d ON d.id = s.id
         WHERE c.id = s.id AND d.is_changed;
 
         -- Unchanged contracts are only touched when there is something to record.
         UPDATE contracts c SET
-            source_year = s.source_year, raw_hash = s.raw_hash, missing_since_run_id = NULL
+            source_year = s.source_year, raw_hash = s.raw_hash, missing_since_run_id = NULL,
+            touched_run_id = CASE WHEN d.was_missing THEN @run ELSE c.touched_run_id END
         FROM stage_contracts s
         JOIN stage_diff d ON d.id = s.id
         WHERE c.id = s.id AND NOT d.is_new AND NOT d.is_changed AND (d.was_missing OR d.moved OR d.hash_only);
@@ -118,7 +119,7 @@ public sealed class ContractLoader(NpgsqlDataSource dataSource)
 
     // Contracts that were in this year's file before and are not any more. They are kept, not deleted.
     private const string MarkMissing = """
-        UPDATE contracts c SET missing_since_run_id = @run
+        UPDATE contracts c SET missing_since_run_id = @run, touched_run_id = @run
         WHERE c.source_year = @year
           AND c.missing_since_run_id IS NULL
           AND NOT EXISTS (SELECT 1 FROM stage_contracts s WHERE s.id = c.id)

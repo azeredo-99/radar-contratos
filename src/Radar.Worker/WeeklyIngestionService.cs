@@ -1,8 +1,9 @@
 using Radar.Ingestion;
+using Radar.Search;
 
 namespace Radar.Worker;
 
-/// <summary>Runs the ingestion once a week, and optionally once at startup.</summary>
+/// <summary>Runs the ingestion and then the search indexing once a week, and optionally once at startup.</summary>
 public sealed class WeeklyIngestionService(
     IServiceProvider services,
     WeeklySchedule schedule,
@@ -33,6 +34,12 @@ public sealed class WeeklyIngestionService(
             var runner = scope.ServiceProvider.GetRequiredService<IngestionRunner>();
             var summary = await runner.RunAsync(new IngestionRequest { Trigger = trigger }, stoppingToken);
             logger.LogInformation("Ingestion run {RunId} finished: {Status}", summary.RunId, summary.Status);
+
+            // The search index follows the database; if this fails, the next run catches up.
+            if (summary.Status is "succeeded" or "partial")
+            {
+                await scope.ServiceProvider.GetRequiredService<ContractIndexer>().IndexChangesAsync(stoppingToken);
+            }
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
         {

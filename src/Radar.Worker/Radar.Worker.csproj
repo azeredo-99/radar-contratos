@@ -14,5 +14,6 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Radar.Ingestion\Radar.Ingestion.csproj" />
+    <ProjectReference Include="..\Radar.Search\Radar.Search.csproj" />
   </ItemGroup>
 </Project>

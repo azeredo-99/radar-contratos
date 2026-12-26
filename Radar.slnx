@@ -1,9 +1,12 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/Radar.Api/Radar.Api.csproj" />
     <Project Path="src/Radar.Ingestion/Radar.Ingestion.csproj" />
+    <Project Path="src/Radar.Search/Radar.Search.csproj" />
     <Project Path="src/Radar.Worker/Radar.Worker.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/Radar.Api.Tests/Radar.Api.Tests.csproj" />
     <Project Path="tests/Radar.Ingestion.Tests/Radar.Ingestion.Tests.csproj" />
   </Folder>
 </Solution>
