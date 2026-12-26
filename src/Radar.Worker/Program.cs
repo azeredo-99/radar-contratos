@@ -16,7 +16,7 @@ using Radar.Worker;
 //   Radar.Worker alerts                send the alerts for the latest run that has not had them
 //   Radar.Worker ingest [--year 2026]... [--force] [--file contratos2026.zip]...
 //                                      run once and exit (exit code 1 if any year failed)
-var command = args is ["migrate" or "ingest" or "entities" or "index" or "reindex" or "alerts", ..] ? args[0] : null;
+var command = args is ["migrate" or "ingest" or "entities" or "index" or "reindex" or "alerts" or "signals", ..] ? args[0] : null;
 
 // Command options are read below, so they are not passed on as configuration.
 var builder = Host.CreateApplicationBuilder(command is null ? args : []);
@@ -78,6 +78,20 @@ switch (command)
         var clock = System.Diagnostics.Stopwatch.StartNew();
         var built = await new EntityBuilder(host.Services.GetRequiredService<NpgsqlDataSource>()).RebuildAsync(cancel.Token);
         Console.WriteLine($"{built.Entities} entities ({built.NewEntities} new, {built.RemovedEntities} removed), {built.Names} spellings, {built.LinkedParties} parties linked, in {clock.Elapsed.TotalSeconds:F1} s");
+        return 0;
+    case "signals":
+        // Recomputes the signals of the latest loaded run. The index already covers that run, so
+        // the changed contracts reach it with a rebuild.
+        var signalClock = System.Diagnostics.Stopwatch.StartNew();
+        var dataSource = host.Services.GetRequiredService<NpgsqlDataSource>();
+        long latestRun;
+        await using (var latest = dataSource.CreateCommand("SELECT coalesce(max(id), 0) FROM ingestion_runs WHERE status IN ('succeeded', 'partial')"))
+        {
+            latestRun = (long)(await latest.ExecuteScalarAsync(cancel.Token))!;
+        }
+
+        var signals = await new SignalBuilder(dataSource).RebuildAsync(latestRun, cancel.Token);
+        Console.WriteLine($"{signals.DirectAwardAfterLimit} direct awards after the cumulative limit, {signals.SingleBid} tenders with one bid, {signals.ContractsChanged} contracts changed, in {signalClock.Elapsed.TotalSeconds:F1} s. Run reindex to update the search index.");
         return 0;
     case "index" or "reindex":
         var indexer = host.Services.GetRequiredService<ContractIndexer>();

@@ -13,6 +13,13 @@ public sealed class AlertEmails(AlertOptions options, AlertTokens tokens)
 {
     private static readonly CultureInfo Portuguese = CultureInfo.GetCultureInfo("pt-PT");
 
+    /// <summary>The signal names, as the web app writes them (ADR-0008).</summary>
+    private static readonly Dictionary<string, string> SignalNames = new()
+    {
+        [Signals.DirectAwardAfterLimit] = "sinal: ajuste direto após o limite acumulado",
+        [Signals.SingleBid] = "sinal: concurso com uma só proposta",
+    };
+
     private static readonly Dictionary<string, string> CpvDivisions = ReadCpvDivisions();
 
     public AlertMessage Confirmation(string email, string description, string token)
@@ -96,6 +103,7 @@ public sealed class AlertEmails(AlertOptions options, AlertTokens tokens)
         if (query.District is { } district) parts.Add(district);
         if (query.Cpv is { } cpv) parts.Add(cpv.Length <= 2 && CpvDivisions.TryGetValue(cpv.PadLeft(2, '0'), out var area) ? area : $"CPV {cpv}");
         if (query.ProcedureType is { } procedure) parts.Add(procedure);
+        if (query.Signal is { } signal) parts.Add(SignalNames.GetValueOrDefault(signal, signal));
         if (query.MinPrice is { } min && query.MaxPrice is { } max) parts.Add($"de {Euros(min)} a {Euros(max)}");
         else if (query.MinPrice is { } from) parts.Add($"a partir de {Euros(from)}");
         else if (query.MaxPrice is { } to) parts.Add($"até {Euros(to)}");

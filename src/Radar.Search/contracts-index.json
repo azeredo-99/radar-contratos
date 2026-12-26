@@ -47,7 +47,8 @@
         }
       },
       "problems": { "type": "keyword" },
-      "first_seen_run": { "type": "long" }
+      "first_seen_run": { "type": "long" },
+      "signals": { "type": "keyword" }
     }
   }
 }

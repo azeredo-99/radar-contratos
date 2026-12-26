@@ -31,6 +31,9 @@ public sealed record ContractQuery
     public DateOnly? SignedTo { get; init; }
     public long? AuthorityId { get; init; }
     public long? AwardeeId { get; init; }
+
+    /// <summary>Only contracts with this signal (RF-10), for example single_bid.</summary>
+    public string? Signal { get; init; }
     public ContractSort? Sort { get; init; }
 
     /// <summary>Only contracts first loaded after this ingestion run (alerts).</summary>
@@ -70,6 +73,11 @@ public sealed record ContractQuery
             errors["signedFrom"] = "The start date is after the end date.";
         }
 
+        if (Signal is { } signal && !Signals.Codes.Contains(signal))
+        {
+            errors["signal"] = $"Signals are {string.Join(", ", Signals.Codes)}.";
+        }
+
         if (Cpv is { } cpv && !cpv.All(c => char.IsAsciiDigit(c) || c == '-'))
         {
             errors["cpv"] = "A CPV code has only digits and a dash, for example 45233140-2.";
@@ -91,9 +99,19 @@ public sealed record ContractHit(
     IReadOnlyList<string> Municipalities,
     IReadOnlyList<PartyHit> Authorities,
     IReadOnlyList<PartyHit> Awardees,
-    IReadOnlyList<string> Highlights);
+    IReadOnlyList<string> Highlights,
+    IReadOnlyList<string> Signals);
 
 public sealed record FacetValue(string Value, long Count);
+
+/// <summary>The signal codes (RF-10). Their definitions are in docs/adr/0008-signals.md.</summary>
+public static class Signals
+{
+    public const string DirectAwardAfterLimit = "direct_award_after_limit";
+    public const string SingleBid = "single_bid";
+
+    public static readonly string[] Codes = [DirectAwardAfterLimit, SingleBid];
+}
 
 public sealed record ContractSearchResult(
     long Total,
@@ -112,6 +130,7 @@ public sealed class ContractSearch(ElasticsearchClient elastic, SearchOptions op
         ("district", "districts", 30),
         ("cpvDivision", "cpv_division", 50),
         ("year", "year", 30),
+        ("signal", "signals", 10),
     ];
 
     public async Task<ContractSearchResult> SearchAsync(ContractQuery query, CancellationToken cancellationToken)
@@ -133,6 +152,7 @@ public sealed class ContractSearch(ElasticsearchClient elastic, SearchOptions op
         AddTerm(filters, "procedure_type", q.ProcedureType);
         AddTerm(filters, "authorities.entity_id", q.AuthorityId);
         AddTerm(filters, "awardees.entity_id", q.AwardeeId);
+        AddTerm(filters, "signals", q.Signal);
 
         if (q.NewAfterRun is not null || q.NewUpToRun is not null)
         {
@@ -187,7 +207,7 @@ public sealed class ContractSearch(ElasticsearchClient elastic, SearchOptions op
             ["size"] = q.PageSize,
             ["track_total_hits"] = true,
             ["sort"] = Sort(q.Sort ?? (hasText ? ContractSort.Relevance : ContractSort.Newest)),
-            ["_source"] = new JsonArray("id", "object", "procedure_type", "main_cpv", "signed_on", "price", "municipalities", "authorities", "awardees"),
+            ["_source"] = new JsonArray("id", "object", "procedure_type", "main_cpv", "signed_on", "price", "municipalities", "authorities", "awardees", "signals"),
             ["highlight"] = new JsonObject
             {
                 ["fields"] = new JsonObject { ["object"] = new JsonObject(), ["description"] = new JsonObject() },
@@ -233,7 +253,8 @@ public sealed class ContractSearch(ElasticsearchClient elastic, SearchOptions op
                 [.. (source["municipalities"]?.AsArray() ?? []).Select(m => m!.GetValue<string>())],
                 Parties(source["authorities"]),
                 Parties(source["awardees"]),
-                highlights));
+                highlights,
+                [.. (source["signals"]?.AsArray() ?? []).Select(m => m!.GetValue<string>())]));
         }
 
         var aggregations = response["aggregations"]!;

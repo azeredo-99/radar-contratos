@@ -61,12 +61,13 @@ public sealed class ApiFixture(SearchFixture search) : IAsyncDisposable
     /// <summary>Contract 1: the default sample, a computer maintenance contract in Barcelos.</summary>
     public static JsonObject Computers() => Contract(1);
 
-    /// <summary>Contract 2: road works in Maia, signed in 2025, by a public tender.</summary>
+    /// <summary>Contract 2: road works in Maia, signed in 2025, by a public tender with one bidder.</summary>
     public static JsonObject Roads() => Contract(2, 250_000m)
         .With("objectoContrato", "Reparação de estradas municipais")
         .With("descContrato", "Pavimentação da rede viária")
         .With("tipoprocedimento", "Concurso público")
         .With("adjudicatarios", new JsonArray(Party(RoadsCompanyNif, "Construções Exemplo, S.A.")))
+        .With("concorrentes", new JsonArray($"{RoadsCompanyNif}-Construções Exemplo, S.A."))
         .With("CPV", new JsonArray(new JsonObject { ["cpvID"] = "45233140-2", ["cpvdescricao"] = "Obras de estradas", ["CPVObjeto"] = "Principal" }))
         .With("localExecucao", new JsonArray("Portugal, Porto, Maia"))
         .With("dataCelebracaoContrato", "2025-06-10")

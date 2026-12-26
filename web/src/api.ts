@@ -16,6 +16,30 @@ export interface ContractHit {
   authorities: PartyHit[];
   awardees: PartyHit[];
   highlights: string[];
+  signals: SignalCode[];
+}
+
+/** The signals (RF-10). Their definitions are on /sinais and in docs/adr/0008-signals.md. */
+export type SignalCode = "direct_award_after_limit" | "single_bid";
+
+export interface SignalView {
+  code: SignalCode;
+  details: {
+    article?: number;
+    limit?: number;
+    priorTotal?: number;
+    priorCount?: number;
+    fromYear?: number;
+    priorContracts?: number[];
+    bidders?: number;
+  };
+}
+
+export interface SignalSummary {
+  code: SignalCode;
+  evaluated: number;
+  flagged: number;
+  byYear: { year: number; evaluated: number; flagged: number }[];
 }
 
 export interface FacetValue {
@@ -23,7 +47,7 @@ export interface FacetValue {
   count: number;
 }
 
-export type FacetName = "procedureType" | "district" | "cpvDivision" | "year";
+export type FacetName = "procedureType" | "district" | "cpvDivision" | "year" | "signal";
 
 export interface ContractSearchResult {
   total: number;
@@ -79,6 +103,7 @@ export interface ContractView {
   changes: ChangeView[];
   published: Record<string, unknown>;
   sourceUrl: string;
+  signals: SignalView[];
 }
 
 export interface EntitySummary {
@@ -108,6 +133,7 @@ export interface EntityView {
   byCpvDivision: { role: Role; cpvDivision: string | null; contracts: number; value: number }[];
   topAwardees: Counterpart[];
   topAuthorities: Counterpart[];
+  signals: { role: Role; signal: SignalCode; contracts: number }[];
 }
 
 export interface Counterpart {
@@ -209,7 +235,7 @@ async function request<T>(path: string, init: RequestInit): Promise<T> {
 /** The search parameters the API understands. The web app's URL uses the same names. */
 export const searchParameterNames = [
   "q", "cpv", "district", "municipality", "procedure", "minPrice", "maxPrice",
-  "from", "to", "authority", "awardee", "sort", "page", "pageSize",
+  "from", "to", "authority", "awardee", "signal", "sort", "page", "pageSize",
 ] as const;
 
 export type SearchParameter = (typeof searchParameterNames)[number];

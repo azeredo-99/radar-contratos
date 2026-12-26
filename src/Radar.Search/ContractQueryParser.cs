@@ -11,11 +11,11 @@ public static class ContractQueryParser
 {
     /// <summary>The parameters a search understands, in the order a normalised query string lists them.</summary>
     public static readonly string[] Names =
-        ["q", "cpv", "district", "municipality", "procedure", "minPrice", "maxPrice", "from", "to", "authority", "awardee", "sort", "page", "pageSize"];
+        ["q", "cpv", "district", "municipality", "procedure", "minPrice", "maxPrice", "from", "to", "authority", "awardee", "signal", "sort", "page", "pageSize"];
 
     /// <summary>The parameters that choose which contracts match, as opposed to how they are shown.</summary>
     public static readonly string[] FilterNames =
-        ["q", "cpv", "district", "municipality", "procedure", "minPrice", "maxPrice", "from", "to", "authority", "awardee"];
+        ["q", "cpv", "district", "municipality", "procedure", "minPrice", "maxPrice", "from", "to", "authority", "awardee", "signal"];
 
     public static (ContractQuery Query, Dictionary<string, string[]> Errors) Parse(IEnumerable<KeyValuePair<string, string?>> parameters)
     {
@@ -73,6 +73,7 @@ public static class ContractQueryParser
             SignedTo = Date("to"),
             AuthorityId = Number<long>("authority", "The authority is an entity id."),
             AwardeeId = Number<long>("awardee", "The awardee is an entity id."),
+            Signal = Text("signal"),
             Sort = sort,
             Page = Number<int>("page", "The page is a whole number.") ?? 1,
             PageSize = Number<int>("pageSize", "The page size is a whole number.") ?? 20,

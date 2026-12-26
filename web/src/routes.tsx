@@ -7,6 +7,7 @@ import { EntitiesPage } from "./pages/EntitiesPage";
 import { EntityPage } from "./pages/EntityPage";
 import { QualityPage } from "./pages/QualityPage";
 import { SearchPage } from "./pages/SearchPage";
+import { SignalPage, SignalsPage } from "./pages/SignalPages";
 
 export const routes: RouteObject[] = [
   {
@@ -16,6 +17,8 @@ export const routes: RouteObject[] = [
       { path: "contratos/:id", element: <ContractPage /> },
       { path: "entidades", element: <EntitiesPage /> },
       { path: "entidades/:id", element: <EntityPage /> },
+      { path: "sinais", element: <SignalsPage /> },
+      { path: "sinais/:slug", element: <SignalPage /> },
       { path: "qualidade", element: <QualityPage /> },
       { path: "sobre", element: <AboutPage /> },
       { path: "alertas/confirmar", element: <AlertConfirmPage /> },

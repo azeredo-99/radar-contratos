@@ -1,8 +1,8 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
 import { filterQuery, searchQuery, type ContractHit, type ContractSearchResult, type FacetValue } from "../api";
 import { formatCount, formatEuros, formatEurosShort, formatShortDate, highlightParts, plural } from "../format";
-import { cpvDivisionName, sortNames } from "../labels";
+import { cpvDivisionName, signalHref, signalNames, sortNames } from "../labels";
 import { AlertForm } from "../components/AlertForm";
 import { useStatus } from "../components/Layout";
 import { ErrorState, Loading, useTitle } from "../components/States";
@@ -81,7 +81,7 @@ function SearchBox({ initial, onSearch }: { initial: string; onSearch: (q: strin
 const filterNames: Record<string, string> = {
   district: "Distrito", municipality: "Concelho", procedure: "Procedimento", cpv: "CPV",
   minPrice: "Preço mínimo", maxPrice: "Preço máximo", from: "Desde", to: "Até",
-  authority: "Entidade adjudicante", awardee: "Adjudicatário",
+  authority: "Entidade adjudicante", awardee: "Adjudicatário", signal: "Sinal",
 };
 
 function filterValue(name: string, value: string): string {
@@ -89,6 +89,7 @@ function filterValue(name: string, value: string): string {
   if (name === "minPrice" || name === "maxPrice") return formatEuros(Number(value));
   if (name === "from" || name === "to") return formatShortDate(value);
   if (name === "authority" || name === "awardee") return `n.º ${value}`;
+  if (name === "signal") return signalNames[value] ?? value;
   return value;
 }
 
@@ -132,6 +133,9 @@ function Filters({ params, update, result }: {
         onSelect={(v) => update({ procedure: v })} limit={6} />
       <Facet title="Ano de celebração" values={facets?.year && [...facets.year].sort((a, b) => b.value.localeCompare(a.value))}
         selected={year ?? null} onSelect={(v) => update(v ? { from: `${v}-01-01`, to: `${v}-12-31` } : { from: null, to: null })} limit={8} />
+      <Facet title="Sinais" values={facets?.signal} selected={params.get("signal")}
+        label={(v) => signalNames[v] ?? v} onSelect={(v) => update({ signal: v })}
+        note={<Link to="/sinais">O que são os sinais</Link>} />
       <RangeFilter title="Preço (€)" type="number" names={["minPrice", "maxPrice"]} labels={["Mínimo", "Máximo"]} params={params} update={update} />
       <RangeFilter title="Data de celebração" type="date" names={["from", "to"]} labels={["Desde", "Até"]} params={params} update={update} />
       </div>
@@ -139,9 +143,9 @@ function Filters({ params, update, result }: {
   );
 }
 
-function Facet({ title, values, selected, onSelect, label = (v) => v, limit = 10 }: {
+function Facet({ title, values, selected, onSelect, label = (v) => v, limit = 10, note }: {
   title: string; values?: FacetValue[]; selected: string | null; onSelect: (value: string | null) => void;
-  label?: (value: string) => string; limit?: number;
+  label?: (value: string) => string; limit?: number; note?: ReactNode;
 }) {
   const [expanded, setExpanded] = useState(false);
   if (!values || values.length === 0) return null;
@@ -167,6 +171,7 @@ function Facet({ title, values, selected, onSelect, label = (v) => v, limit = 10
           {expanded ? "Mostrar menos" : `Mostrar todos (${values.length})`}
         </button>
       )}
+      {note && <p className="filter-note">{note}</p>}
     </div>
   );
 }
@@ -259,6 +264,11 @@ function Result({ hit }: { hit: ContractHit }) {
         {hit.municipalities.length > 0 && <span>{hit.municipalities.slice(0, 3).join(", ")}{hit.municipalities.length > 3 ? "…" : ""}</span>}
       </span>
       {snippet && <p className="result-snippet"><Highlight fragment={snippet} /></p>}
+      {hit.signals.length > 0 && (
+        <p className="result-signals">
+          {hit.signals.map((s) => <Link key={s} to={signalHref(s)} className="signal-tag">{signalNames[s] ?? s}</Link>)}
+        </p>
+      )}
     </li>
   );
 }

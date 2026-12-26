@@ -31,6 +31,7 @@ export function Layout() {
           <nav className="site-nav" aria-label="Principal">
             <NavLink to="/" end>Contratos</NavLink>
             <NavLink to="/entidades">Entidades</NavLink>
+            <NavLink to="/sinais">Sinais</NavLink>
             <NavLink to="/qualidade">Qualidade dos dados</NavLink>
             <NavLink to="/sobre">Sobre</NavLink>
           </nav>

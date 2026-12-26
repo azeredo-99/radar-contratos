@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link, useParams } from "react-router";
 import type { Counterpart, EntityView, Role } from "../api";
 import { formatCount, formatEuros, formatEurosShort, formatShortDate, plural } from "../format";
-import { countryName, cpvDivisionName, roleNames } from "../labels";
+import { countryName, cpvDivisionName, roleNames, signalHref, signalNames } from "../labels";
 import { BarList, ColumnChart, type Datum } from "../components/Charts";
 import { ErrorState, Loading, useTitle } from "../components/States";
 import { useApi } from "../useApi";
@@ -73,6 +73,8 @@ function Entity({ entity: e }: { entity: EntityView }) {
           <p className="small secondary">Pessoas singulares e adjudicatários sem NIF válido nunca aparecem nesta lista.</p>
         )}
       </section>
+
+      <EntitySignals entity={e} />
 
       <Names entity={e} />
     </article>
@@ -171,6 +173,27 @@ function Names({ entity: e }: { entity: EntityView }) {
           {all ? "Mostrar menos" : `Mostrar as ${formatCount(e.names.length)} grafias`}
         </button>
       )}
+    </section>
+  );
+}
+
+function EntitySignals({ entity: e }: { entity: EntityView }) {
+  if (e.signals.length === 0) return null;
+  return (
+    <section aria-labelledby="sinais">
+      <h2 id="sinais">Sinais nos contratos</h2>
+      <ul className="signal-facts">
+        {e.signals.map((s) => (
+          <li key={`${s.role}-${s.signal}`}>
+            <Link to={signalHref(s.signal)}><strong>{signalNames[s.signal] ?? s.signal}</strong></Link>
+            <span className="secondary small">
+              {plural(s.contracts, "contrato", "contratos")} em que é {s.role === "authority" ? "entidade adjudicante" : "adjudicatário"} ·{" "}
+              <Link to={`/?${s.role}=${e.id}&signal=${s.signal}&sort=newest`}>ver estes contratos</Link>
+            </span>
+          </li>
+        ))}
+      </ul>
+      <p className="small secondary">Um sinal não é prova de irregularidade: descreve um padrão nos dados publicados.</p>
     </section>
   );
 }

@@ -1,7 +1,7 @@
 import { Link, useParams } from "react-router";
-import type { ChangeView, ContractView, PartyView } from "../api";
-import { formatDate, formatEuros, formatCount } from "../format";
-import { countryName, cpvDivisionName, fieldNames, problemDefinition, problemName } from "../labels";
+import type { ChangeView, ContractView, PartyView, SignalView } from "../api";
+import { formatDate, formatEuros, formatCount, plural } from "../format";
+import { countryName, cpvDivisionName, fieldNames, problemDefinition, problemName, signalHref, signalNames } from "../labels";
 import { ErrorState, Loading, useTitle } from "../components/States";
 import { useApi } from "../useApi";
 
@@ -64,6 +64,18 @@ function Contract({ contract: c }: { contract: ContractView }) {
           <Parties parties={c.awardees} />
         </section>
       </div>
+
+      {c.signals.length > 0 && (
+        <section aria-labelledby="sinais">
+          <h2 id="sinais">Sinais</h2>
+          <ul className="signal-facts">
+            {c.signals.map((s) => <li key={s.code}><SignalFact signal={s} /></li>)}
+          </ul>
+          <p className="small secondary">
+            Um sinal não é prova de irregularidade: descreve um padrão nos dados publicados. Cada definição explica a regra e o que ela não consegue ver.
+          </p>
+        </section>
+      )}
 
       {c.problems.length > 0 && (
         <section>
@@ -145,4 +157,32 @@ function Value({ value }: { value: unknown }) {
   if (value === null || value === undefined || value === "") return <span className="secondary">vazio</span>;
   if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") return <>{String(value)}</>;
   return <code className="small">{JSON.stringify(value)}</code>;
+}
+
+/** What the signal found, in facts: the sums and the earlier contracts, never a judgement. */
+function SignalFact({ signal: s }: { signal: SignalView }) {
+  const name = <Link to={signalHref(s.code)}><strong>{signalNames[s.code] ?? s.code}</strong></Link>;
+  if (s.code === "single_bid") {
+    return <>{name}<span className="secondary small">A lista de concorrentes publicada tem um só nome.</span></>;
+  }
+
+  const d = s.details;
+  const works = d.article === 19;
+  return (
+    <>
+      {name}
+      <span className="secondary small">
+        Antes da decisão de adjudicação, esta entidade adjudicante já tinha celebrado com o mesmo adjudicatário{" "}
+        {plural(d.priorCount ?? 0, "contrato", "contratos")} por ajuste direto pelo valor ({works ? "empreitadas, artigo 19.º" : "bens e serviços, artigo 20.º"}),
+        desde {d.fromYear}, no total de <span className="num">{formatEuros(d.priorTotal ?? 0)}</span>. O limite do artigo 113.º, n.º 2, é{" "}
+        <span className="num">{formatEuros(d.limit ?? 0)}</span>.
+      </span>
+      {d.priorContracts && d.priorContracts.length > 0 && (
+        <span className="small">
+          {(d.priorCount ?? 0) > d.priorContracts.length ? `Os ${d.priorContracts.length} mais recentes: ` : "Os contratos anteriores: "}
+          {d.priorContracts.map((id, i) => <span key={id}>{i > 0 && ", "}<Link to={`/contratos/${id}`}>n.º {id}</Link></span>)}
+        </span>
+      )}
+    </>
+  );
 }

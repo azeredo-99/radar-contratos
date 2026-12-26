@@ -93,3 +93,18 @@ export function countryName(code: string | null | undefined): string {
     return code;
   }
 }
+
+/** The signal names (RF-10). Each has a definition page at /sinais/{code}. */
+export const signalNames: Record<string, string> = {
+  direct_award_after_limit: "Ajuste direto após o limite acumulado",
+  single_bid: "Concurso público com um só concorrente",
+};
+
+export const signalSlugs: Record<string, string> = {
+  direct_award_after_limit: "ajuste-direto-apos-limite",
+  single_bid: "concurso-um-concorrente",
+};
+
+export function signalHref(code: string): string {
+  return `/sinais/${signalSlugs[code] ?? code}`;
+}

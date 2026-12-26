@@ -43,6 +43,40 @@ public sealed class ReadEndpointTests(SearchFixture search) : IAsyncLifetime
         Assert.Equal("2", contract.GetProperty("published").GetProperty("idcontrato").GetString());
     }
 
+    // ADR-0008: the signals come from the ingestion run, through to the contract, the entity, search and the totals.
+    [Fact]
+    public async Task A_signal_shows_on_its_contract_and_entity_and_in_search()
+    {
+        var signals = (await Get("/api/contracts/2")).GetProperty("signals");
+        Assert.Equal("single_bid", signals[0].GetProperty("code").GetString());
+        Assert.Equal(1, signals[0].GetProperty("details").GetProperty("bidders").GetInt32());
+        Assert.Equal(0, (await Get("/api/contracts/1")).GetProperty("signals").GetArrayLength());
+
+        var company = (await Get($"/api/entities?q={RoadsCompanyNif}"))[0].GetProperty("id").GetInt64();
+        var entitySignals = (await Get($"/api/entities/{company}")).GetProperty("signals");
+        Assert.Equal("awardee|single_bid|1", string.Join("|",
+            entitySignals[0].GetProperty("role").GetString(), entitySignals[0].GetProperty("signal").GetString(), entitySignals[0].GetProperty("contracts").GetInt32()));
+
+        var found = await Get("/api/contracts?signal=single_bid");
+        Assert.Equal(1, found.GetProperty("total").GetInt64());
+        Assert.Equal("single_bid", found.GetProperty("hits")[0].GetProperty("signals")[0].GetString());
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync("/api/contracts?signal=suspicious")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Each_signal_has_how_many_contracts_it_looked_at_and_found()
+    {
+        var summaries = (await Get("/api/signals")).EnumerateArray().ToDictionary(s => s.GetProperty("code").GetString()!);
+
+        Assert.Equal(["direct_award_after_limit", "single_bid"], summaries.Keys.Order());
+        var singleBid = summaries["single_bid"];
+        Assert.Equal("1|1", $"{singleBid.GetProperty("evaluated").GetInt32()}|{singleBid.GetProperty("flagged").GetInt32()}");
+        Assert.Equal(2025, singleBid.GetProperty("byYear")[0].GetProperty("year").GetInt32());
+
+        // Only contract 1 is evaluated: contract 3 went to an individual and contract 4 to someone without a NIF.
+        Assert.Equal("1|0", $"{summaries["direct_award_after_limit"].GetProperty("evaluated").GetInt32()}|{summaries["direct_award_after_limit"].GetProperty("flagged").GetInt32()}");
+    }
+
     // ADR-0004: an individual's name is shown as published, on the contract only, without the tax number.
     [Fact]
     public async Task A_contract_with_an_individual_shows_the_name_but_not_the_tax_number()

@@ -16,11 +16,12 @@ const search: ContractSearchResult = {
       authorities: [{ entityId: 1, name: "Câmara Municipal de Exemplo" }],
       awardees: [{ entityId: 2, name: "Construções Exemplo, S.A." }],
       highlights: ["Pavimentação da <mark>rede</mark> viária"],
+      signals: ["single_bid"],
     },
     {
       id: 3, object: "Consultoria jurídica", procedureType: "Ajuste Direto Regime Geral", mainCpv: "79100000-5",
       signedOn: "2026-02-23", price: 9_000, municipalities: [], authorities: [{ entityId: 1, name: "Câmara Municipal de Exemplo" }],
-      awardees: [], highlights: [],
+      awardees: [], highlights: [], signals: [],
     },
   ],
   facets: {
@@ -28,6 +29,7 @@ const search: ContractSearchResult = {
     district: [{ value: "Porto", count: 1 }, { value: "Braga", count: 1 }],
     cpvDivision: [{ value: "45", count: 1 }, { value: "79", count: 1 }],
     year: [{ value: "2026", count: 1 }, { value: "2025", count: 1 }],
+    signal: [{ value: "single_bid", count: 1 }],
   },
 };
 
@@ -84,6 +86,7 @@ const contract: ContractView = {
   changes: [{ runId: 2, field: "precoContratual", oldValue: 5000, newValue: 4500 }],
   published: { idcontrato: "3" },
   sourceUrl: "https://www.base.gov.pt/Base4/pt/detalhe/?type=contratos&id=3",
+  signals: [{ code: "direct_award_after_limit", details: { article: 20, limit: 20000, priorTotal: 21000, priorCount: 2, fromYear: 2024, priorContracts: [8, 5] } }],
 };
 
 describe("contract page", () => {
@@ -123,6 +126,7 @@ const entity: EntityView = {
   byCpvDivision: [{ role: "authority", cpvDivision: "45", contracts: 1, value: 250_000 }],
   topAwardees: [{ entityId: 2, name: "Construções Exemplo, S.A.", contracts: 1, value: 250_000 }],
   topAuthorities: [],
+  signals: [{ role: "authority", signal: "single_bid", contracts: 1 }],
 };
 
 describe("entity page", () => {
@@ -147,5 +151,37 @@ describe("entity search", () => {
 
     expect(await screen.findByText("Escreva pelo menos 3 letras do nome ou o NIF.")).toBeInTheDocument();
     expect(requested.some((p) => p.startsWith("/api/entities"))).toBe(false);
+  });
+});
+
+describe("signals in the other pages", () => {
+  it("marks a result with its signal and lets the search filter by it", async () => {
+    const user = userEvent.setup();
+    const { router } = renderAt("/?q=rede", { "/api/status": status, "/api/contracts?*": search });
+
+    const result = (await screen.findByRole("link", { name: "Reparação de estradas municipais" })).closest("li")!;
+    expect(within(result).getByRole("link", { name: "Concurso público com um só concorrente" })).toHaveAttribute("href", "/sinais/concurso-um-concorrente");
+
+    const filters = screen.getByRole("complementary", { name: "Filtros" });
+    await user.click(within(filters).getByRole("button", { name: /Concurso público com um só concorrente/ }));
+    expect(router.state.location.search).toBe("?q=rede&signal=single_bid");
+    expect(await screen.findByRole("list", { name: "Filtros ativos" })).toHaveTextContent("Sinal: Concurso público com um só concorrente");
+  });
+
+  it("states the facts behind a signal on the contract page, with the earlier contracts", async () => {
+    renderAt("/contratos/3", { "/api/status": status, "/api/contracts/3": contract });
+
+    const section = (await screen.findByRole("heading", { name: "Sinais" })).closest("section")!;
+    expect(section).toHaveTextContent(/2 contratos por ajuste direto pelo valor \(bens e serviços, artigo 20\.º\),\s*desde 2024, no total de 21\s000,00\s€/);
+    expect(within(section).getByRole("link", { name: "n.º 8" })).toHaveAttribute("href", "/contratos/8");
+    expect(section).toHaveTextContent(/não é prova de irregularidade/);
+  });
+
+  it("counts an entity's contracts with each signal and links to them", async () => {
+    renderAt("/entidades/1", { "/api/status": status, "/api/entities/1": entity });
+
+    const section = (await screen.findByRole("heading", { name: "Sinais nos contratos" })).closest("section")!;
+    expect(section).toHaveTextContent("1 contrato em que é entidade adjudicante");
+    expect(within(section).getByRole("link", { name: "ver estes contratos" })).toHaveAttribute("href", "/?authority=1&signal=single_bid&sort=newest");
   });
 });

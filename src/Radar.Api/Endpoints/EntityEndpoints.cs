@@ -17,6 +17,8 @@ public sealed record CpvRow(string Role, string? CpvDivision, int Contracts, dec
 
 public sealed record CounterpartRow(long EntityId, string? Name, int Contracts, decimal Value);
 
+public sealed record SignalRow(string Role, string Signal, int Contracts);
+
 public sealed record EntityView(
     long Id,
     string? Name,
@@ -32,7 +34,8 @@ public sealed record EntityView(
     IReadOnlyList<ProcedureRow> ByProcedure,
     IReadOnlyList<CpvRow> ByCpvDivision,
     IReadOnlyList<CounterpartRow> TopAwardees,
-    IReadOnlyList<CounterpartRow> TopAuthorities);
+    IReadOnlyList<CounterpartRow> TopAuthorities,
+    IReadOnlyList<SignalRow> Signals);
 
 public static class EntityEndpoints
 {
@@ -117,13 +120,21 @@ public static class EntityEndpoints
             GROUP BY 1, 2 ORDER BY 3 DESC
             """).ToListAsync(ct);
 
+        var signals = await db.Database.SqlQuery<SignalRow>($"""
+            SELECT p.role AS "Role", s.signal AS "Signal", count(DISTINCT s.contract_id)::int AS "Contracts"
+            FROM contract_parties p JOIN contract_signals s ON s.contract_id = p.contract_id
+            WHERE p.entity_id = {id}
+            GROUP BY 1, 2 ORDER BY 1, 2
+            """).ToListAsync(ct);
+
         return new EntityView(
             entity.Id, entity.DisplayName, entity.Country, entity.Identifier, entity.NameCount, names,
             new RoleTotals(entity.AuthorityContracts, entity.AuthorityValue),
             new RoleTotals(entity.AwardeeContracts, entity.AwardeeValue),
             entity.FirstSignedOn, entity.LastSignedOn, byYear, byProcedure, byCpv,
             await CounterpartsAsync(db, id, "authority", ct),
-            await CounterpartsAsync(db, id, "awardee", ct));
+            await CounterpartsAsync(db, id, "awardee", ct),
+            signals);
     }
 
     /// <summary>

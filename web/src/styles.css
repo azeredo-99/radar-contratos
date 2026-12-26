@@ -302,3 +302,18 @@ pre.record { font: 0.8rem/1.5 var(--mono); background: var(--surface-sunken); pa
 .alert-row { display: flex; gap: 0.5rem; flex-wrap: wrap; }
 .alert-row input { flex: 1 1 16rem; min-width: 0; }
 .alert-facts { margin: 1.25rem 0 1.5rem; }
+
+/* Signals (RF-10): marked plainly, in the ink colours, never in alarm red. */
+.notice { border-left: 3px solid var(--rule-strong); padding: 0.5rem 0 0.5rem 1rem; margin: 1.25rem 0; color: var(--ink-secondary); max-width: 52rem; }
+.signal-list { list-style: none; margin: 1.5rem 0 0; padding: 0; display: grid; gap: 1.5rem; }
+.signal-list li { border-top: 1px solid var(--rule); padding-top: 1rem; max-width: 52rem; }
+.signal-list h2 { margin: 0 0 0.4rem; font-size: 1.25rem; }
+.signal-list p { margin: 0.25rem 0; }
+.signal-facts { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.75rem; }
+.signal-facts li { display: grid; gap: 0.15rem; max-width: 52rem; }
+.result-signals { grid-column: 1 / -1; margin: 0.25rem 0 0; display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.signal-tag { font-size: 0.8rem; color: var(--ink); text-decoration: none; border: 1px solid var(--rule-strong); border-radius: 2px; padding: 0.05rem 0.45rem; }
+.signal-tag:hover { background: var(--surface-sunken); }
+.filter-note { font-size: 0.85rem; margin: 0.4rem 0 0; }
+.signal-page .prose ol, .signal-page .prose ul { padding-left: 1.25rem; }
+.signal-page .prose li { margin-bottom: 0.4rem; }

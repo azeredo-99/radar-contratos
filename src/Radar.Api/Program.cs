@@ -83,6 +83,7 @@ var api = app.MapGroup("").RequireRateLimiting("api");
 api.MapContractEndpoints();
 api.MapEntityEndpoints();
 api.MapStatusEndpoints();
+api.MapSignalEndpoints();
 if (alerts is { SigningKey.Length: > 0 })
 {
     api.MapAlertEndpoints();

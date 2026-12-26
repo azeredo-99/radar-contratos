@@ -52,6 +52,7 @@ public sealed class IngestionRunner(
     private readonly RunLog runLog = new(dataSource);
     private readonly ContractLoader loader = new(dataSource);
     private readonly EntityBuilder entities = new(dataSource);
+    private readonly SignalBuilder signals = new(dataSource);
 
     public async Task<RunSummary> RunAsync(IngestionRequest request, CancellationToken cancellationToken)
     {
@@ -102,6 +103,9 @@ public sealed class IngestionRunner(
             if (outcomes.Any(o => o.Status == "loaded"))
             {
                 error = await RebuildEntitiesAsync(runId, cancellationToken);
+
+                // Signals use the entities, so they come after them and only when they succeeded.
+                error ??= await RebuildSignalsAsync(runId, cancellationToken);
             }
 
             var status = error is null && outcomes.All(o => o.Status != "failed") ? "succeeded"
@@ -140,6 +144,25 @@ public sealed class IngestionRunner(
             // The contracts are loaded; the entities keep their previous state until the next run.
             logger.LogError(exception, "Rebuilding entities failed");
             return $"entities: {exception.Message}";
+        }
+    }
+
+    private async Task<string?> RebuildSignalsAsync(long runId, CancellationToken cancellationToken)
+    {
+        var clock = Stopwatch.StartNew();
+        try
+        {
+            var result = await signals.RebuildAsync(runId, cancellationToken);
+            logger.LogInformation(
+                "Computed signals in {Seconds:F1} s: {AfterLimit} direct awards after the cumulative limit, {SingleBid} tenders with one bid, {Changed} contracts changed",
+                clock.Elapsed.TotalSeconds, result.DirectAwardAfterLimit, result.SingleBid, result.ContractsChanged);
+            return null;
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            // The signals keep their previous state until the next run.
+            logger.LogError(exception, "Computing signals failed");
+            return $"signals: {exception.Message}";
         }
     }
 

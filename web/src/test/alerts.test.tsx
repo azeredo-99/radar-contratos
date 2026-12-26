@@ -6,7 +6,7 @@ import { renderAt, status } from "./render";
 
 const empty: ContractSearchResult = {
   total: 0, totalValue: 0, page: 1, pageSize: 20, hits: [],
-  facets: { procedureType: [], district: [], cpvDivision: [], year: [] },
+  facets: { procedureType: [], district: [], cpvDivision: [], year: [], signal: [] },
 };
 
 const alert: AlertView = {

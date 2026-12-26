@@ -34,7 +34,8 @@ public sealed class ContractIndexer(
         SELECT c.id, c.object, c.description, c.procedure_type, c.contract_types, c.main_cpv, c.cpv_codes,
                c.places, c.signed_on, c.published_on, c.year, c.price, c.problems,
                c.missing_since_run_id IS NOT NULL AS missing,
-               coalesce(pp.parties, '[]'), c.first_seen_run_id
+               coalesce(pp.parties, '[]'), c.first_seen_run_id,
+               ARRAY(SELECT s.signal FROM contract_signals s WHERE s.contract_id = c.id ORDER BY s.signal) AS signals
         FROM contracts c
         LEFT JOIN LATERAL (
             SELECT json_agg(json_build_object('role', p.role, 'entity_id', p.entity_id, 'name', p.name)
@@ -260,6 +261,7 @@ internal static class ContractDocument
             ["price"] = row.IsDBNull(11) ? null : row.GetDecimal(11),
             ["problems"] = Array(row.GetFieldValue<string[]>(12)),
             ["first_seen_run"] = row.GetInt64(15),
+            ["signals"] = Array(row.GetFieldValue<string[]>(16)),
         };
 
         var authorities = new JsonArray();

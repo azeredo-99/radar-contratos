@@ -52,6 +52,13 @@ export function AboutPage() {
         cancelado, na ligação que vem no fim de cada email ou no botão de cancelar subscrição do programa de email.
       </p>
 
+      <h2 id="sinais">Sinais</h2>
+      <p>
+        Depois de cada atualização, regras simples assinalam contratos que merecem uma leitura mais atenta. Cada regra tem uma
+        página com o que verifica, o limiar e a fonte do limiar, e o que não consegue ver. Um sinal não é prova de irregularidade.
+        Não há pontuações de risco nem listas de entidades ordenadas por sinais. <Link to="/sinais">Ver os sinais</Link>.
+      </p>
+
       <h2>Código</h2>
       <p>O código, as decisões de arquitetura e as medições estão no repositório do projeto.</p>
     </article>

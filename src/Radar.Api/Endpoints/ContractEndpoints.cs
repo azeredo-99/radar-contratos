@@ -58,7 +58,13 @@ public sealed record ContractView(
     IReadOnlyList<PartyView> Awardees,
     IReadOnlyList<ChangeView> Changes,
     JsonNode Published,
-    string SourceUrl);
+    string SourceUrl,
+    IReadOnlyList<SignalView> Signals);
+
+/// <summary>A signal of the contract (RF-10) and the facts behind it.</summary>
+public sealed record SignalView(string Code, JsonElement Details);
+
+internal sealed record StoredSignal(string Signal, string Details);
 
 public static partial class ContractEndpoints
 {
@@ -106,6 +112,10 @@ public static partial class ContractEndpoints
             .OrderBy(c => c.RunId).ThenBy(c => c.Field)
             .ToListAsync(ct);
 
+        var signals = await db.Database.SqlQuery<StoredSignal>(
+            $"SELECT signal AS \"Signal\", details::text AS \"Details\" FROM contract_signals WHERE contract_id = {id} ORDER BY signal")
+            .ToListAsync(ct);
+
         // Individuals keep their name, as published, but not their tax number (ADR-0004).
         var views = parties.Select(x => new PartyView(
             x.Party.Role, x.Party.Name, x.Party.IsIndividual ? null : x.Party.Nif, x.Party.Country,
@@ -121,7 +131,8 @@ public static partial class ContractEndpoints
             [.. views.Where(p => p.Role == "awardee")],
             [.. changes.Select(c => new ChangeView(c.RunId, c.Field, Element(c.OldValue), Element(c.NewValue)))],
             Redact(contract.Raw),
-            SourceUrl(contract.Id));
+            SourceUrl(contract.Id),
+            [.. signals.Select(s => new SignalView(s.Signal, JsonDocument.Parse(s.Details).RootElement.Clone()))]);
     }
 
     public static string SourceUrl(long id) => $"https://www.base.gov.pt/Base4/pt/detalhe/?type=contratos&id={id}";
