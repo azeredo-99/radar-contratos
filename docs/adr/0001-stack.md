@@ -4,11 +4,11 @@ Date: 2026-12-26. Status: accepted.
 
 ## Context
 
-The project has to show backend work that matches the junior roles being applied for: C#/.NET, SQL, search, Docker and CI. The data set is about 2.5 million contracts, with text fields that people search in Portuguese.
+The project has to show backend work that matches the junior roles being applied for: C#/.NET, SQL, search, Docker and CI. The data set is about 2.3 million contracts, with text fields that people search in Portuguese.
 
 ## Decision
 
-- **C# on .NET 10 (LTS)**: ASP.NET Core minimal APIs for the API, a Worker Service for ingestion and alerts, EF Core for the relational model.
+- **C# on .NET 10 (LTS)**: ASP.NET Core minimal APIs for the API, a Worker Service for ingestion and alerts, EF Core for reading in the API. The ingestion writes with Npgsql directly (ADR-0005).
 - **PostgreSQL** is the source of truth.
 - **Elasticsearch** holds a search index rebuilt from PostgreSQL, with the Portuguese analyser.
 - **React, TypeScript and Vite** for the web app.
