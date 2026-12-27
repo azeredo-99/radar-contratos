@@ -208,6 +208,26 @@ public sealed class ReadEndpointTests(SearchFixture search) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.OK, (await limitedClient.GetAsync("/health")).StatusCode); // health is never limited
     }
 
+    [Theory]
+    [InlineData(true, HttpStatusCode.OK)]       // behind the proxy, each visitor has their own limit
+    [InlineData(false, HttpStatusCode.TooManyRequests)] // otherwise the header is ignored: it could be forged
+    public async Task Behind_the_proxy_the_limit_is_per_visitor(bool trusted, HttpStatusCode secondVisitor)
+    {
+        await using var limited = api.Factory(perMinute: 1).WithWebHostBuilder(web => web.UseSetting("Proxy:Trusted", trusted ? "true" : "false"));
+        using var client = limited.CreateClient();
+
+        async Task<HttpStatusCode> From(string address)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, "/api/status");
+            request.Headers.Add("X-Forwarded-For", address);
+            return (await client.SendAsync(request)).StatusCode;
+        }
+
+        Assert.Equal(HttpStatusCode.OK, await From("198.51.100.1"));
+        Assert.Equal(HttpStatusCode.TooManyRequests, await From("198.51.100.1"));
+        Assert.Equal(secondVisitor, await From("198.51.100.2"));
+    }
+
     [Fact]
     public async Task Publishes_an_openapi_document()
     {

@@ -36,3 +36,16 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+
+  images:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      # The production stack must stay valid and its three images must build.
+      - run: |
+          printf 'RADAR_DOMAIN=ci.example\nPOSTGRES_PASSWORD=ci-only\n' > deploy/.env
+          docker compose -f deploy/compose.yml --env-file deploy/.env config --quiet
+      - run: docker build --target api -t radar-api .
+      - run: docker build --target worker -t radar-worker .
+      - run: docker build --target web -t radar-web .

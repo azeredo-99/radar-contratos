@@ -1,0 +1,15 @@
+# Keep the build context to what the images need.
+**/bin/
+**/obj/
+**/node_modules/
+web/dist/
+data/
+tools/
+docs/
+tests/
+.git/
+.github/
+.vs/
+**/*.user
+**/.env
+**/.env.*

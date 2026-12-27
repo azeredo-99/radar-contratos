@@ -8,6 +8,7 @@ Search and follow Portuguese public contracts, built on the open data that IMPIC
 
 - [Data profile](docs/data-profile.md): what the source files contain, measured on the 2012 and 2026 files.
 - [Specification](docs/specification.md): scope, requirements and acceptance criteria.
+- Deploying: [docs/deploy.md](docs/deploy.md), one server with Docker Compose and Caddy.
 - Architecture decisions: [stack](docs/adr/0001-stack.md), [weekly ingestion](docs/adr/0002-weekly-ingestion.md), [entities by NIF](docs/adr/0003-entities-by-nif.md), [awardees without a NIF and individuals](docs/adr/0004-awardees-without-nif-and-individuals.md), [SQL migrations and bulk merge](docs/adr/0005-sql-migrations-and-bulk-merge.md), [search index](docs/adr/0006-search-index.md), [email alerts](docs/adr/0007-email-alerts.md), [signals](docs/adr/0008-signals.md).
 
 ## Running the ingestion
