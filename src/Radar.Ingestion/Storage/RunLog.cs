@@ -34,6 +34,21 @@ public sealed class RunLog(NpgsqlDataSource dataSource)
         await command.ExecuteNonQueryAsync(CancellationToken.None);
     }
 
+    /// <summary>Years with contracts read by an older parser: they are loaded again even if the file did not change.</summary>
+    public async Task<IReadOnlySet<int>> OutdatedYearsAsync(short parserVersion, CancellationToken cancellationToken)
+    {
+        var years = new HashSet<int>();
+        await using var command = dataSource.CreateCommand("SELECT DISTINCT source_year FROM contracts WHERE parse_version < @version");
+        command.Parameters.AddWithValue("version", parserVersion);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            years.Add(reader.GetInt32(0));
+        }
+
+        return years;
+    }
+
     public async Task<IReadOnlyDictionary<int, string>> LoadedChecksumsAsync(CancellationToken cancellationToken)
     {
         var checksums = new Dictionary<int, string>();

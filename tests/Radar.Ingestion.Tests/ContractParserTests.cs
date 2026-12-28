@@ -56,6 +56,41 @@ public class ContractParserTests
     }
 
     [Fact]
+    public void Free_text_is_cleaned_and_the_repair_is_a_data_quality_problem()
+    {
+        var raw = "Aquisição de serviços \u0096 2024/25";
+        var c = Parse(Contract(1)
+            .With("objectoContrato", raw)
+            .With("descContrato", "Primeira linha.\r\n\r\n\r\nSegunda linha.")
+            .With("adjudicatarios", new JsonArray(Party(CompanyNif, "GonÃ§alo Exemplo, Lda."))));
+
+        Assert.Equal("Aquisição de serviços – 2024/25", c.Object);
+        Assert.Equal("Primeira linha.\n\nSegunda linha.", c.Description);
+        Assert.Equal("Gonçalo Exemplo, Lda.", c.Parties.Single(p => p.Role == PartyRole.Awardee).Name);
+        Assert.Equal([Problem.TextRepaired], c.Problems);
+
+        // The raw JSON keeps the text exactly as published.
+        Assert.Equal(raw, JsonDocument.Parse(c.RawJson).RootElement.GetProperty("objectoContrato").GetString());
+    }
+
+    [Fact]
+    public void A_character_lost_at_the_source_is_reported()
+    {
+        var c = Parse(Contract(1).With("adjudicatarios", new JsonArray(Party(CompanyNif, "GALP-A\uFFFDores, S.A"))));
+
+        Assert.Equal([Problem.TextLost], c.Problems);
+    }
+
+    [Fact]
+    public void Only_spacing_to_tidy_is_not_a_problem()
+    {
+        var c = Parse(Contract(1).With("objectoContrato", "  Manutenção\u00A0de   equipamento\n"));
+
+        Assert.Equal("Manutenção de equipamento", c.Object);
+        Assert.Empty(c.Problems);
+    }
+
+    [Fact]
     public void Keeps_the_raw_json_and_hashes_it()
     {
         var node = Contract(1);

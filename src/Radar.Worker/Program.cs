@@ -141,7 +141,7 @@ switch (command)
         foreach (var year in summary.Years)
         {
             Console.WriteLine(year.Result is { } r
-                ? $"{year.Year}: {year.Status}, {r.ReadCount} read, {r.Inserted} new, {r.Updated} changed, {r.Unchanged} unchanged, {r.Missing} missing, {r.Rejected} rejected, {r.FieldChanges} field changes"
+                ? $"{year.Year}: {year.Status}, {r.ReadCount} read, {r.Inserted} new, {r.Updated} changed, {r.Unchanged} unchanged ({r.Reparsed} re-read), {r.Missing} missing, {r.Rejected} rejected, {r.FieldChanges} field changes"
                 : $"{year.Year}: {year.Status}{(year.Error is null ? "" : $" ({year.Error})")}");
         }
 

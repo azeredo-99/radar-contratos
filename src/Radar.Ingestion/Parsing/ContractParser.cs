@@ -19,6 +19,13 @@ public sealed record ParseOutcome(ContractRecord? Contract, string? RejectReason
 /// </summary>
 public static class ContractParser
 {
+    /// <summary>
+    /// Raise this when the parser reads the same JSON differently, so stored contracts are re-read
+    /// (migration 0007). 2: free text cleaned by <see cref="TextCleaner"/>. 3: text encoded twice is
+    /// decoded twice.
+    /// </summary>
+    public const short Version = 3;
+
     public const string RejectNotAnObject = "not_an_object";
     public const string RejectMissingId = "missing_id";
 
@@ -61,9 +68,9 @@ public static class ContractParser
             Id = id.Value,
             Year = (int?)Long(element, "Ano"),
             ProcedureId = Long(element, "idprocedimento"),
-            ProcedureType = Text(element, "tipoprocedimento"),
-            Object = Text(element, "objectoContrato"),
-            Description = Text(element, "descContrato"),
+            ProcedureType = Line(Text(element, "tipoprocedimento"), problems),
+            Object = Line(Text(element, "objectoContrato"), problems),
+            Description = Block(Text(element, "descContrato"), problems),
             ContractTypes = TextList(element, "tipoContrato", problems),
             PublishedOn = Date(element, "dataPublicacao", problems),
             SignedOn = Date(element, "dataCelebracaoContrato", problems),
@@ -76,10 +83,10 @@ public static class ContractParser
             MainCpv = mainCpv,
             CpvCodes = cpvCodes,
             Places = TextList(element, "localExecucao", problems),
-            Regime = Text(element, "regime"),
-            LegalBasis = Text(element, "fundamentacao"),
+            Regime = Line(Text(element, "regime"), problems),
+            LegalBasis = Line(Text(element, "fundamentacao"), problems),
             Centralised = YesNo(Text(element, "ProcedimentoCentralizado")),
-            Status = Text(element, "estadoContrato"),
+            Status = Line(Text(element, "estadoContrato"), problems),
             Parties = parties,
             Problems = [.. problems.Distinct()],
             RawJson = raw,
@@ -153,7 +160,7 @@ public static class ContractParser
                     break;
             }
 
-            parties.Add(new PartyRecord(role, position++, nif, status, country, Text(item, "descEntContrato"), isIndividual));
+            parties.Add(new PartyRecord(role, position++, nif, status, country, Line(Text(item, "descEntContrato"), problems), isIndividual));
         }
     }
 
@@ -191,6 +198,26 @@ public static class ContractParser
         return ([.. codes], main ?? codes.FirstOrDefault());
     }
 
+    private static string? Line(string? value, List<string> problems) => Record(TextCleaner.Line(value), problems);
+
+    private static string? Block(string? value, List<string> problems) => Record(TextCleaner.Block(value), problems);
+
+    /// <summary>Keeps the cleaned text and notes, as a data-quality problem, a repair or a lost character.</summary>
+    private static string? Record((string? Text, TextIssues Issues) cleaned, List<string> problems)
+    {
+        if (cleaned.Issues.HasFlag(TextIssues.Repaired))
+        {
+            problems.Add(Problem.TextRepaired);
+        }
+
+        if (cleaned.Issues.HasFlag(TextIssues.Lost))
+        {
+            problems.Add(Problem.TextLost);
+        }
+
+        return cleaned.Text;
+    }
+
     private static string? Text(JsonElement element, string field)
     {
         if (!element.TryGetProperty(field, out var value))
@@ -221,12 +248,12 @@ public static class ContractParser
             case JsonValueKind.Null:
                 return [];
             case JsonValueKind.String:
-                return Text(element, field) is { } single ? [single] : [];
+                return Line(Text(element, field), problems) is { } single ? [single] : [];
             case JsonValueKind.Array:
                 var items = new List<string>();
                 foreach (var item in value.EnumerateArray())
                 {
-                    if (item.ValueKind == JsonValueKind.String && item.GetString()?.Trim() is { Length: > 0 } text)
+                    if (item.ValueKind == JsonValueKind.String && Line(item.GetString(), problems) is { } text)
                     {
                         items.Add(text);
                     }

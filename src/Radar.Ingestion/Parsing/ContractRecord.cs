@@ -67,6 +67,8 @@ public static class Problem
     public const string AwardeeMissingNif = "awardee_missing_nif";
     public const string AwardeeInvalidNif = "awardee_invalid_nif";
     public const string UnexpectedShape = "unexpected_shape";
+    public const string TextRepaired = "text_repaired";
+    public const string TextLost = "text_lost";
 
     public static string InvalidDate(string field) => $"invalid_date:{field}";
 

@@ -124,7 +124,7 @@ To measure search latency against a running API: `python tools/loadtest/search_p
 dotnet test
 ```
 
-Unit tests cover NIF validation, parsing, the dataset catalogue, downloads and the schedule. Integration tests run the loader against PostgreSQL 18 in Docker (Testcontainers), including the acceptance criteria: loading a file twice changes nothing, a cancelled load leaves the data as it was, and a changed price is recorded with both values.
+Unit tests cover NIF validation, parsing, text cleaning (real broken cases from the files: Windows-1252 dashes read as Latin-1, names encoded once and twice, correct accented text left alone), the dataset catalogue, downloads and the schedule. Integration tests run the loader against PostgreSQL 18 in Docker (Testcontainers), including the acceptance criteria: loading a file twice changes nothing, a cancelled load leaves the data as it was, a changed price is recorded with both values, and a newer parser re-reads stored contracts without recording a change.
 
 The web tests (Vitest and Testing Library) render the pages against a mocked API: the search URL sent to the API, filters, errors in Portuguese, an individual shown without a link or a tax number, every year in an entity's chart, and highlights rendered as text, never as HTML.
 

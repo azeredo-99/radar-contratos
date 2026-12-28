@@ -81,9 +81,40 @@ In 2026, 28,704 awardee entries have «-» instead of a NIF. They include foreig
 
 `PrecoTotalEfetivo` is only filled when a contract is closed, so it cannot stand in for the contract price.
 
+### Text encoding
+
+Measured on every file (2012–2026, 2.3 million contracts, 4.4 million party entries) before any cleaning:
+
+| Problem | Objects | Descriptions | Party names |
+|---|---|---|---|
+| C1 control characters (U+0080–U+009F) | 13,506 | 6,841 | 311 |
+| UTF-8 read as Latin-1 («GonÃ§alo», «vÃ¡rio») | 33 | 6 | 369 |
+| «�» (U+FFFD): character lost before publication | 0 | 0 | 5 |
+| Other control characters | 23 | 19 | 54 |
+| No-break, narrow and zero-width spaces | 630 | 421 | 2,232 |
+| Line breaks or tabs | 39,424 | 29,085 | 318 |
+| Double spaces | 71,457 | 57,087 | 23,438 |
+
+The C1 characters are Windows-1252 punctuation read as Latin-1: U+0096 (12,094 times in objects) is an en dash, U+0093 and U+0094 are quotes. Some names were encoded twice («MourÃƒÂ£o»). The other control characters mostly stand for a lost hyphen («Bem␀Estar», «Maxilo␀Facial»), sometimes for a hyphenation break («inte␀grada»).
+
+The parser cleans these fields (`TextCleaner`) and keeps the raw JSON as published. A repair is recorded as the data-quality problem `text_repaired`, and a lost character as `text_lost`. Results are under [What the cleaning changed](#what-the-cleaning-changed).
+
 ### Empty fields
 
 Always or almost always empty in 2012: `linkPecasProc`, `NUTs`, `TipoMEC`, `estadoContrato`, `justifNReducEscrContrato`, `numAcordoQuadro`, `Observacoes`. The model keeps them as raw data but builds nothing on them.
+
+### What the cleaning changed
+
+Re-read of every file with parser version 3, on 28 December 2026, from the ZIPs already downloaded:
+
+- All 2,318,805 contracts were re-read; none counted as changed, and nothing was written to `contract_changes`.
+- Every count in the table above is now 0. The exception is the 5 party names with «�», which are kept and marked `text_lost`.
+- 14,249 contracts are marked `text_repaired`.
+- Entity spellings went from 381,623 to 379,757: 1,866 spellings differed only in spacing or encoding. The number of entities did not change (104,185).
+- Signals did not change.
+- Each year took 30–115 s to re-read. Rebuilding the entities took 6 minutes, and the whole run used 230 MB at its peak.
+
+What it cannot fix: where the publisher had already replaced a character with a literal «?» («PNEUMOLOGIA ? HOSPITAL» in one description). A real question mark cannot be told apart from a lost character, so those stay as published.
 
 ## Procedures in 2026
 

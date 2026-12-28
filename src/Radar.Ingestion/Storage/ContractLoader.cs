@@ -15,7 +15,8 @@ public sealed record YearLoadResult(
     int Reappeared,
     int FieldChanges,
     IReadOnlyDictionary<string, int> Problems,
-    IReadOnlyDictionary<string, int> Rejections);
+    IReadOnlyDictionary<string, int> Rejections,
+    int Reparsed = 0);
 
 /// <summary>
 /// Loads one yearly file in a single transaction (ADR-0002): every contract is copied into a
@@ -46,13 +47,16 @@ public sealed class ContractLoader(NpgsqlDataSource dataSource)
 
     // Classifies every staged contract against what is stored. A contract counts as changed only
     // if its JSON differs, not merely its text: a new hash with equal JSON just refreshes the hash.
-    private const string Classify = """
+    // The parser version is a constant, written into the SQL: CREATE TABLE AS takes no parameters.
+    private static readonly string Classify = $"""
         ANALYZE stage_contracts;
         CREATE TEMP TABLE stage_diff ON COMMIT DROP AS
         SELECT s.id,
                c.id IS NULL AS is_new,
                c.id IS NOT NULL AND c.raw_hash <> s.raw_hash AND c.raw <> s.raw AS is_changed,
                c.id IS NOT NULL AND c.raw_hash <> s.raw_hash AND c.raw = s.raw AS hash_only,
+               c.id IS NOT NULL AND NOT (c.raw_hash <> s.raw_hash AND c.raw <> s.raw)
+                   AND c.parse_version < {ContractParser.Version} AS reparse,
                c.missing_since_run_id IS NOT NULL AS was_missing,
                c.id IS NOT NULL AND c.source_year <> s.source_year AS moved
         FROM stage_contracts s
@@ -73,11 +77,11 @@ public sealed class ContractLoader(NpgsqlDataSource dataSource)
             id, source_year, year, procedure_id, procedure_type, object, description, contract_types,
             published_on, signed_on, award_decided_on, closed_on, price, base_price, effective_price,
             execution_days, main_cpv, cpv_codes, places, regime, legal_basis, centralised, status,
-            problems, raw, raw_hash, first_seen_run_id, changed_run_id, touched_run_id)
+            problems, raw, raw_hash, first_seen_run_id, changed_run_id, touched_run_id, parse_version)
         SELECT s.id, s.source_year, s.year, s.procedure_id, s.procedure_type, s.object, s.description, s.contract_types,
                s.published_on, s.signed_on, s.award_decided_on, s.closed_on, s.price, s.base_price, s.effective_price,
                s.execution_days, s.main_cpv, s.cpv_codes, s.places, s.regime, s.legal_basis, s.centralised, s.status,
-               s.problems, s.raw, s.raw_hash, @run, @run, @run
+               s.problems, s.raw, s.raw_hash, @run, @run, @run, @version
         FROM stage_contracts s
         JOIN stage_diff d ON d.id = s.id
         WHERE d.is_new;
@@ -91,7 +95,7 @@ public sealed class ContractLoader(NpgsqlDataSource dataSource)
             main_cpv = s.main_cpv, cpv_codes = s.cpv_codes, places = s.places, regime = s.regime,
             legal_basis = s.legal_basis, centralised = s.centralised, status = s.status,
             problems = s.problems, raw = s.raw, raw_hash = s.raw_hash,
-            changed_run_id = @run, touched_run_id = @run, missing_since_run_id = NULL
+            changed_run_id = @run, touched_run_id = @run, missing_since_run_id = NULL, parse_version = @version
         FROM stage_contracts s
         JOIN stage_diff d ON d.id = s.id
         WHERE c.id = s.id AND d.is_changed;
@@ -104,9 +108,24 @@ public sealed class ContractLoader(NpgsqlDataSource dataSource)
         JOIN stage_diff d ON d.id = s.id
         WHERE c.id = s.id AND NOT d.is_new AND NOT d.is_changed AND (d.was_missing OR d.moved OR d.hash_only);
 
+        -- Same JSON, read by a newer parser: refresh the parsed columns and reindex, without
+        -- recording a change (the source did not change, so changed_run_id stays).
+        UPDATE contracts c SET
+            year = s.year, procedure_id = s.procedure_id, procedure_type = s.procedure_type,
+            object = s.object, description = s.description, contract_types = s.contract_types,
+            published_on = s.published_on, signed_on = s.signed_on, award_decided_on = s.award_decided_on,
+            closed_on = s.closed_on, price = s.price, base_price = s.base_price,
+            effective_price = s.effective_price, execution_days = s.execution_days, main_cpv = s.main_cpv,
+            cpv_codes = s.cpv_codes, places = s.places, regime = s.regime, legal_basis = s.legal_basis,
+            centralised = s.centralised, status = s.status, problems = s.problems,
+            parse_version = @version, touched_run_id = @run
+        FROM stage_contracts s
+        JOIN stage_diff d ON d.id = s.id
+        WHERE c.id = s.id AND d.reparse;
+
         DELETE FROM contract_parties p
         USING stage_diff d
-        WHERE p.contract_id = d.id AND d.is_changed;
+        WHERE p.contract_id = d.id AND (d.is_changed OR d.reparse);
 
         INSERT INTO contract_parties (contract_id, role, position, nif, nif_status, country, name, is_individual)
         SELECT s.id, p.role, p.position, p.nif, p.nif_status, p.country, p.name, p.is_individual
@@ -114,7 +133,7 @@ public sealed class ContractLoader(NpgsqlDataSource dataSource)
         JOIN stage_diff d ON d.id = s.id
         CROSS JOIN LATERAL jsonb_to_recordset(s.parties)
             AS p(role text, position smallint, nif text, nif_status text, country text, name text, is_individual boolean)
-        WHERE d.is_new OR d.is_changed;
+        WHERE d.is_new OR d.is_changed OR d.reparse;
         """;
 
     // Contracts that were in this year's file before and are not any more. They are kept, not deleted.
@@ -130,7 +149,8 @@ public sealed class ContractLoader(NpgsqlDataSource dataSource)
                count(*) FILTER (WHERE is_changed),
                count(*) FILTER (WHERE NOT is_new AND NOT is_changed),
                count(*) FILTER (WHERE was_missing),
-               (SELECT count(*) FROM contract_changes WHERE run_id = @run AND contract_id IN (SELECT id FROM stage_diff WHERE is_changed))
+               (SELECT count(*) FROM contract_changes WHERE run_id = @run AND contract_id IN (SELECT id FROM stage_diff WHERE is_changed)),
+               count(*) FILTER (WHERE reparse)
         FROM stage_diff
         """;
 
@@ -146,23 +166,23 @@ public sealed class ContractLoader(NpgsqlDataSource dataSource)
         var (read, problems, rejections) = await CopyAsync(connection, sourceYear, elements, cancellationToken);
 
         await Execute(connection, Classify, cancellationToken);
-        await Execute(connection, Merge, cancellationToken, ("run", runId));
+        await Execute(connection, Merge, cancellationToken, ("run", runId), ("version", ContractParser.Version));
         var missing = await Execute(connection, MarkMissing, cancellationToken, ("run", runId), ("year", sourceYear));
 
-        int inserted, updated, unchanged, reappeared, fieldChanges;
+        int inserted, updated, unchanged, reappeared, fieldChanges, reparsed;
         await using (var command = new NpgsqlCommand(Counts, connection))
         {
             command.Parameters.AddWithValue("run", runId);
             await using var reader = await command.ExecuteReaderAsync(cancellationToken);
             await reader.ReadAsync(cancellationToken);
-            (inserted, updated, unchanged, reappeared, fieldChanges) =
-                ((int)reader.GetInt64(0), (int)reader.GetInt64(1), (int)reader.GetInt64(2), (int)reader.GetInt64(3), (int)reader.GetInt64(4));
+            (inserted, updated, unchanged, reappeared, fieldChanges, reparsed) =
+                ((int)reader.GetInt64(0), (int)reader.GetInt64(1), (int)reader.GetInt64(2), (int)reader.GetInt64(3), (int)reader.GetInt64(4), (int)reader.GetInt64(5));
         }
 
         await transaction.CommitAsync(cancellationToken);
 
         return new YearLoadResult(
-            read, rejections.Values.Sum(), inserted, updated, unchanged, missing, reappeared, fieldChanges, problems, rejections);
+            read, rejections.Values.Sum(), inserted, updated, unchanged, missing, reappeared, fieldChanges, problems, rejections, reparsed);
     }
 
     private static async Task<(int Read, Dictionary<string, int> Problems, Dictionary<string, int> Rejections)> CopyAsync(

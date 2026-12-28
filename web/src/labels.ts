@@ -22,6 +22,8 @@ export const problemNames: Record<string, string> = {
   price_missing: "Sem preço",
   invalid_date: "Data ilegível",
   unexpected_shape: "Campo com formato inesperado",
+  text_repaired: "Texto com codificação reparada",
+  text_lost: "Texto com um carácter perdido na origem",
   duplicate_id: "Contrato repetido no ficheiro",
   missing_id: "Registo sem identificador",
   not_an_object: "Elemento que não é um registo",
@@ -38,6 +40,9 @@ export const problemDefinitions: Record<string, string> = {
   price_missing: "O contrato não tem preço.",
   invalid_date: "Uma data não pôde ser lida; o nome do campo vem depois dos dois pontos.",
   unexpected_shape: "Um campo tinha um tipo que o leitor não esperava; o nome do campo vem depois dos dois pontos.",
+  text_repaired:
+    "Um texto (objeto, descrição ou nome) vinha com a codificação errada, como «GonÃ§alo» ou um travessão ilegível, e foi reparado; o JSON original fica como foi publicado.",
+  text_lost: "Um texto tem «�»: o carácter perdeu-se antes da publicação e não se pode recuperar.",
   duplicate_id: "O mesmo identificador de contrato aparece duas vezes no ficheiro; ficou o primeiro.",
   missing_id: "Um registo sem identificador de contrato utilizável; não foi carregado.",
   not_an_object: "Um elemento do ficheiro que não era um registo; não foi carregado.",

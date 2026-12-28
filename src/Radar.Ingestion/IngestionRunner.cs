@@ -84,12 +84,13 @@ public sealed class IngestionRunner(
         {
             var files = await ResolveFilesAsync(request, cancellationToken);
             var loaded = await runLog.LoadedChecksumsAsync(cancellationToken);
+            var outdated = await runLog.OutdatedYearsAsync(ContractParser.Version, cancellationToken);
             logger.LogInformation("Run {RunId}: {Count} yearly files to check", runId, files.Count);
 
             foreach (var (file, localPath) in files)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                if (!request.Force && loaded.TryGetValue(file.Year, out var sha1) && sha1 == file.Sha1)
+                if (!request.Force && loaded.TryGetValue(file.Year, out var sha1) && sha1 == file.Sha1 && !outdated.Contains(file.Year))
                 {
                     await runLog.RecordSkippedAsync(runId, file);
                     outcomes.Add(new YearOutcome(file.Year, "skipped", null, null));
@@ -178,8 +179,8 @@ public sealed class IngestionRunner(
             await runLog.RecordLoadedAsync(runId, file, result, clock.Elapsed);
 
             logger.LogInformation(
-                "Loaded {Year} in {Seconds:F1} s: {Read} read, {Inserted} new, {Updated} changed, {Unchanged} unchanged, {Missing} missing, {Rejected} rejected",
-                file.Year, clock.Elapsed.TotalSeconds, result.ReadCount, result.Inserted, result.Updated, result.Unchanged, result.Missing, result.Rejected);
+                "Loaded {Year} in {Seconds:F1} s: {Read} read, {Inserted} new, {Updated} changed, {Unchanged} unchanged ({Reparsed} re-read by a newer parser), {Missing} missing, {Rejected} rejected",
+                file.Year, clock.Elapsed.TotalSeconds, result.ReadCount, result.Inserted, result.Updated, result.Unchanged, result.Reparsed, result.Missing, result.Rejected);
             return new YearOutcome(file.Year, "loaded", result, null);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)

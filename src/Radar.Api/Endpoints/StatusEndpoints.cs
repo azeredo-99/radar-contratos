@@ -43,6 +43,8 @@ public static class StatusEndpoints
         ["price_missing"] = "The contract has no price.",
         ["invalid_date"] = "A date could not be read; the field name follows the colon.",
         ["unexpected_shape"] = "A field had a type the parser did not expect; the field name follows the colon.",
+        ["text_repaired"] = "A text (object, description or name) had broken encoding, such as «GonÃ§alo» or an unreadable dash, and was repaired; the raw JSON stays as published.",
+        ["text_lost"] = "A text has «\uFFFD»: the character was lost before publication and cannot be restored.",
         ["duplicate_id"] = "The same contract id appeared twice in one file; the first one was kept.",
         ["missing_id"] = "A record had no usable contract id and was not loaded.",
         ["not_an_object"] = "An element of the file was not a record and was not loaded.",

@@ -149,6 +149,49 @@ public sealed class ContractLoaderTests(PostgresFixture postgres) : IAsyncLifeti
     }
 
     [Fact]
+    public async Task A_newer_parser_rereads_stored_contracts_without_recording_a_change()
+    {
+        var file = Contract(1).With("objectoContrato", "Consultoria \u0096 2024/25")
+            .With("adjudicatarios", new JsonArray(Party(CompanyNif, "GonÃ§alo Exemplo, Lda.")));
+        await Load(file);
+
+        // As if the contract had been loaded by version 1, before the text was cleaned.
+        await Execute("""
+            UPDATE contracts SET parse_version = 1, object = 'Consultoria ' || chr(150) || ' 2024/25', problems = '{}';
+            UPDATE contract_parties SET name = 'GonÃ§alo Exemplo, Lda.' WHERE role = 'awardee';
+            """);
+        var changedBefore = await Scalar<long>("SELECT changed_run_id FROM contracts WHERE id = 1");
+
+        var result = await Load(file);
+
+        Assert.Equal((0, 0, 1, 1, 0), (result.Inserted, result.Updated, result.Unchanged, result.Reparsed, result.FieldChanges));
+        Assert.Equal(
+            $"Consultoria – 2024/25|{Parsing.ContractParser.Version}|{{text_repaired}}",
+            await Scalar<string>("SELECT concat_ws('|', object, parse_version, problems) FROM contracts WHERE id = 1"));
+        Assert.Equal("Gonçalo Exemplo, Lda.", await Scalar<string>("SELECT name FROM contract_parties WHERE contract_id = 1 AND role = 'awardee'"));
+        Assert.Equal(changedBefore, await Scalar<long>("SELECT changed_run_id FROM contracts WHERE id = 1"));
+        Assert.Equal(0L, await Scalar<long>("SELECT count(*) FROM contract_changes"));
+        Assert.True(await Scalar<bool>("SELECT touched_run_id > changed_run_id FROM contracts WHERE id = 1")); // reindexed
+
+        // A third load with the same parser has nothing left to do.
+        var before = await Snapshot();
+        await Load(file);
+        Assert.Equal(before, await Snapshot());
+    }
+
+    [Fact]
+    public async Task Years_with_contracts_from_an_older_parser_are_listed()
+    {
+        await Load(2025, Contract(1));
+        await Load(2026, Contract(2));
+        Assert.Empty(await runs.OutdatedYearsAsync(Parsing.ContractParser.Version, CancellationToken.None));
+
+        await Execute("UPDATE contracts SET parse_version = 1 WHERE id = 1");
+
+        Assert.Equal([2025], await runs.OutdatedYearsAsync(Parsing.ContractParser.Version, CancellationToken.None));
+    }
+
+    [Fact]
     public async Task Migrations_are_applied_once()
     {
         var again = await new SchemaMigrator(db, NullLogger<SchemaMigrator>.Instance).MigrateAsync(CancellationToken.None);
@@ -162,6 +205,12 @@ public sealed class ContractLoaderTests(PostgresFixture postgres) : IAsyncLifeti
             (SELECT md5(coalesce(string_agg(p::text, ',' ORDER BY contract_id, role, position), '')) FROM contract_parties p),
             (SELECT count(*) FROM contract_changes))
         """);
+
+    private async Task Execute(string sql)
+    {
+        await using var command = db.CreateCommand(sql);
+        await command.ExecuteNonQueryAsync();
+    }
 
     private async Task<T> Scalar<T>(string sql)
     {
