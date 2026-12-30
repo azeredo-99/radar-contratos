@@ -101,7 +101,8 @@ export interface ContractView {
   authorities: PartyView[];
   awardees: PartyView[];
   changes: ChangeView[];
-  published: Record<string, unknown>;
+  /** Null in the static demo, which leaves the published record out (see the link to base.gov.pt). */
+  published: Record<string, unknown> | null;
   sourceUrl: string;
   signals: SignalView[];
 }
@@ -159,6 +160,8 @@ export interface StatusView {
   source: string;
   /** Whether this server sends email alerts. */
   alerts: boolean;
+  /** Only in the static demo: the sample it holds. */
+  demo?: { from: string; to: string; contracts: number; entities: number };
 }
 
 export interface AlertView {
@@ -190,12 +193,17 @@ export class ApiError extends Error {
   }
 }
 
+/** True in the static demo (docs/demo.md), which answers from JSON files instead of the API. */
+export const isDemo = import.meta.env.VITE_DEMO === "1";
+
 export function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
+  if (isDemo) return import("./demo/api").then((demo) => demo.demoGet<T>(path));
   return request<T>(path, { signal, headers: { Accept: "application/json" } });
 }
 
 /** POSTs JSON. Answers without a body (202 or 204) resolve to undefined. */
 export function postJson<T>(path: string, body: unknown): Promise<T> {
+  if (isDemo) return import("./demo/api").then((demo) => demo.demoPost());
   return request<T>(path, {
     method: "POST",
     headers: { Accept: "application/json", "Content-Type": "application/json" },

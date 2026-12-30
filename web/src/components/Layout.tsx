@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect } from "react";
 import { NavLink, Outlet, useLocation } from "react-router";
 import type { StatusView } from "../api";
-import { formatCount, formatDateTime } from "../format";
+import { formatCount, formatDate, formatDateTime } from "../format";
 import { useApi } from "../useApi";
 
 const StatusContext = createContext<StatusView | undefined>(undefined);
@@ -37,6 +37,7 @@ export function Layout() {
           </nav>
         </div>
       </header>
+      {status.data?.demo && <DemoNotice demo={status.data.demo} total={status.data.contracts} />}
       <main id="conteudo" className="page" tabIndex={-1}>
         <Outlet />
       </main>
@@ -50,6 +51,19 @@ export function Layout() {
         </div>
       </footer>
     </StatusContext.Provider>
+  );
+}
+
+function DemoNotice({ demo, total }: { demo: NonNullable<StatusView["demo"]>; total: number }) {
+  return (
+    <aside className="demo-notice" aria-label="Demonstração">
+      <p>
+        <strong>Demonstração.</strong> Esta versão corre só no browser, com uma amostra: os {formatCount(demo.contracts)} contratos
+        celebrados entre {formatDate(demo.from)} e {formatDate(demo.to)}. A pesquisa e as listas usam só a amostra; as páginas das
+        entidades e os sinais mostram os números de todos os {formatCount(total)} contratos desde 2012. Os alertas por email estão desligados.
+        {" "}<a href="https://github.com/azeredo-99/radar-contratos">Código e versão completa no GitHub</a>.
+      </p>
+    </aside>
   );
 }
 

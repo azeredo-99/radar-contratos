@@ -4,6 +4,8 @@ Search and follow Portuguese public contracts, built on the open data that IMPIC
 
 **Status:** the ingestion loads every yearly file into PostgreSQL, keeps it up to date each week, and groups contracts by authority and company through their NIF. The contracts are searchable through Elasticsearch, an HTTP API and a web app in Portuguese, any search can be followed by email, and two signals mark contracts that deserve a second look, each with a written definition.
 
+**Demo:** [guiazeredo.pt/radar](https://guiazeredo.pt/radar), the web app running in the browser on a sample of 37,310 contracts (signed 1 October to 19 December 2026), with no server. See [docs/demo.md](docs/demo.md).
+
 ## Documents
 
 - [Data profile](docs/data-profile.md): what the source files contain, measured on the 2012 and 2026 files.
@@ -115,6 +117,8 @@ npm run build        # static files in web/dist
 Pages: contract search with filters and counts (`/`), a contract (`/contratos/{id}`), entity search (`/entidades`), an entity with its totals by year, procedure and CPV, its main counterparts and every spelling of its name (`/entidades/{id}`), the signals and their definitions (`/sinais`), data quality (`/qualidade`), the method (`/sobre`), and the pages the alert emails link to (`/alertas/confirmar`, `/alertas/gerir`). Every search is in the URL, with the same parameter names as the API, so it can be shared. Every page shows the date of the last successful load (RF-08).
 
 The design is a reference tool rather than a product page: paper-coloured surface, Source Serif 4 for headings and IBM Plex Sans for text, both self-hosted, hairline rules instead of cards, and one blue for links and chart marks. Every text colour reaches 4.5:1 contrast in light and dark mode. Charts have a tooltip and a table view with the exact values.
+
+`npm run build:demo` builds the static demo instead (see [docs/demo.md](docs/demo.md)).
 
 To measure search latency against a running API: `python tools/loadtest/search_p95.py http://localhost:5080 1000 8`.
 

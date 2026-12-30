@@ -102,11 +102,11 @@ function Contract({ contract: c }: { contract: ContractView }) {
           <a href={c.sourceUrl}>Ver este contrato no Portal BASE</a>
           <span className="secondary small"> · base.gov.pt</span>
         </p>
-        <details>
+        {c.published !== null && <details>
           <summary>Todos os campos, tal como publicados</summary>
           <p className="small secondary">Os números de contribuinte de pessoas singulares foram retirados.</p>
           <pre className="record">{JSON.stringify(c.published, null, 2)}</pre>
-        </details>
+        </details>}
       </section>
     </article>
   );

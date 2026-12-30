@@ -104,6 +104,11 @@ mark { background: var(--mark-bg); color: inherit; padding: 0 0.1em; }
 
 .page { padding-top: 2rem; padding-bottom: 4rem; }
 
+/* The static demo (docs/demo.md) says what it holds on every page. */
+.demo-notice { background: var(--warning-bg); color: var(--warning-ink); border-bottom: 1px solid var(--rule); }
+.demo-notice p { max-width: var(--measure); margin: 0 auto; padding: 0.6rem 1.25rem; font-size: 0.875rem; }
+.demo-notice a { color: inherit; }
+
 .site-footer { border-top: 1px solid var(--rule); color: var(--ink-secondary); font-size: 0.875rem; }
 .site-footer-inner { padding-top: 1.25rem; padding-bottom: 2rem; display: grid; gap: 0.35rem; }
 .site-footer p { margin: 0; }
